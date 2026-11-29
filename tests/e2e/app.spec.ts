@@ -48,6 +48,11 @@ async function mockBackend(page: Page, signedIn = true) {
     if (url.pathname === '/auth/v1/user') return route.fulfill({ json: user })
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (url.pathname === '/auth/v1/recover') return route.fulfill({ json: {} })
+    if (url.pathname === '/auth/v1/signup') {
+      // Supabase hides existing accounts: same 200, but the returned user has no identities and no email is sent.
+      const email = route.request().postDataJSON()?.email
+      return route.fulfill({ json: { ...user, id: '10000000-0000-4000-8000-000000000009', email, identities: email === 'taken@example.invalid' ? [] : [{ id: 'x', provider: 'email' }] } })
+    }
     if (url.pathname.includes('/functions/')) return route.fulfill({ status: 503, json: { data: null, error: { code: 'CATALOG_UNAVAILABLE', message: 'Catalog unavailable. Add a custom entry or retry.' } } })
     const request = route.request().postDataJSON()?.p_request ?? {}
     let data: unknown = null
@@ -88,6 +93,21 @@ test('welcome is responsive and ordinary sessions cannot unlock recovery', async
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
   await page.goto('/reset-password')
   await expect(page.getByRole('button', { name: 'Set new password' })).toBeDisabled()
+})
+
+test('sign-up says when to check email and when the account already exists', async ({ page }) => {
+  await mockBackend(page, false)
+  for (const [email, expected] of [
+    ['new@example.invalid', 'Check your email to confirm your account, then sign in.'],
+    ['taken@example.invalid', 'An account with this email may already exist.'],
+  ]) {
+    await page.goto('/signup')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password').fill('correct-horse-battery')
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await expect(page.getByText(expected)).toBeVisible()
+  }
+  await expect(page.getByText('Check your email')).toHaveCount(0)
 })
 
 test('a recovery callback can restore its intent after the auth session loads', async ({ page }) => {

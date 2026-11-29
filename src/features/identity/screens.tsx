@@ -44,6 +44,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' | 'recover' | 'r
     if (result.error) { setError(result.error.message); return }
     if (mode === 'recover') setMessage('If an eligible account exists, check its inbox for a recovery link.')
     else if (mode === 'reset') { auth.finishRecovery(); navigate('/dashboard', { replace: true }) }
+    else if (result.data && result.data.accountExists) setMessage('An account with this email may already exist. Sign in, or use “Forgot password?” to reset it. No confirmation email was sent.')
     else if (result.data && result.data.confirmEmail) setMessage('Check your email to confirm your account, then sign in.')
     else navigate('/dashboard')
   }

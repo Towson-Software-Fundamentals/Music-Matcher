@@ -29,14 +29,19 @@ function authFailure(error: AuthError) {
           : 'Authentication could not be completed. Check your details or request a new recovery link.')
 }
 
-export async function authenticate(mode: 'login' | 'signup', email: string, password: string): Promise<ApiResult<{ confirmEmail: boolean }>> {
+/**
+ * `accountExists`: Supabase answers a sign-up for an already-registered email with a user that has no identities
+ * and sends no email (so outsiders can't probe which emails exist). Tell the person to sign in or reset instead.
+ */
+export async function authenticate(mode: 'login' | 'signup', email: string, password: string): Promise<ApiResult<{ confirmEmail: boolean; accountExists: boolean }>> {
   if (!supabase) return failure('INTERNAL_ERROR', 'Supabase is not configured.')
   const { data, error } = mode === 'login'
     ? await supabase.auth.signInWithPassword({ email, password })
     : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/login` } })
   if (error) return authFailure(error)
   if (mode === 'login') clearRecoveryRequest()
-  return success({ confirmEmail: !data.session })
+  const accountExists = mode === 'signup' && !data.session && Array.isArray(data.user?.identities) && data.user.identities.length === 0
+  return success({ confirmEmail: !data.session && !accountExists, accountExists })
 }
 export async function requestRecovery(email: string): Promise<ApiResult<null>> {
   if (!supabase) return failure('INTERNAL_ERROR', 'Supabase is not configured.')
