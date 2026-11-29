@@ -106,3 +106,25 @@ No Supabase schema or email-confirmation policy changed. The full automated suit
 - Production password reset, directory-to-comparison, signed-in catalog, live two-account acceptance, and deep-link reload remain unverified.
 
 Next: verify production recovery and continue F07A with signed-in catalog search and a live two-account comparison/history journey. Deep-link reload, clean setup, and other release checks remain open; do not mark F07 complete yet.
+
+## Verification handoff — November 29, 2026 (macOS, pre-demo)
+
+Directory (F02C/F05C) is implemented and committed (`151e80b`) but **not deployed**: its migration `20261129120000_profile_directory.sql` is not applied to production and `main` is not pushed. Deploying it is the remaining code step before the directory can be demoed live.
+
+Passed:
+
+- `npm test`: **59 tests** (database, directory, demo personas, genre search, AI insights, insight function, contracts).
+- `npm run test:e2e`: **18 tests**, desktop and mobile, mocked APIs, axe WCAG A/AA on welcome, editor, results and directory.
+- Clean setup: fresh clone, `npm ci`, lint, `npm test` and `npm run build` pass on Node 24.18.0. The local Supabase stack was not started (no Docker on this machine).
+- **Hosted deep links:** every route (`/login`, `/dashboard`, `/compare`, `/comparisons/<id>`, `/reset-password`, unknown paths) returns the app shell; in a browser, protected routes redirect to sign-in, unknown paths show the app's not-found page, and no console errors appear.
+- Hosted anonymous rejection: application RPCs and direct table reads return permission denied; `catalog-search` returns 401.
+- Hosted data: 2,227 genres, 12 demo personas, 79 cached catalog rows (signed-in catalog search has been used live). The deployed bundle includes the ranked genre search.
+
+Still requires a person signed in on the live site (cannot be automated here without real credentials):
+
+1. **Password reset:** request a reset link for a real account, open it in the same browser, set a new password, sign in.
+2. **Two-account journey:** with two real accounts, each saves favorites (include one catalog search pick), one compares with the other, both reopen the saved result from Overview, and one reloads the result URL. Production currently has **0 saved comparisons**.
+3. **Directory (after deploy):** browse, search, load more, click a demo persona, compare.
+
+Not done: multi-connection races, hosted timing for 100 preferences, AI insights (P2).
+

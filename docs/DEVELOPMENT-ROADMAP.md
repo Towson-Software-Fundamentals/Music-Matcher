@@ -2,7 +2,7 @@
 
 Status: code implemented through P1, with local automated checks and deployed backend smoke checks. Release gates remain incomplete; see progress below.
 
-Scope update: the all-user directory and click-through comparison are now required for the initial launch and remain unimplemented. Earlier implementation progress does not cover this addition.
+Scope update: the all-user directory and click-through comparison are required for the initial launch. They are implemented and tested (`151e80b`) but not yet deployed to production.
 
 Default-on comparison sharing is implemented for new profiles, with signup disclosure and an onboarding opt-out. A one-time migration enables existing profiles, including those previously disabled; later opt-outs remain respected. Signed-in users see a dashboard notice when sharing is enabled.
 
@@ -13,6 +13,7 @@ Default-on comparison sharing is implemented for new profiles, with signup discl
 - Typecheck, lint, unit/database tests, and desktop/mobile browser tests pass. Browser tests mock service responses and do not prove hosted email authentication.
 - Live hosted SQL smoke passed; anonymous access was rejected; catalog CORS preflight passed.
 - Supabase Auth URLs and Resend SMTP are configured; the sending domain is verified and a real recovery email was delivered. The recovery-callback fix and default-on sharing update are deployed to the Cloudflare Worker; the signup disclosure is browser-verified. Production recovery remains unverified. Deep-link reloads, signed-in MusicBrainz search, and the live two-account journey remain open.
+- November 29: directory implemented (59 unit/SQL and 18 browser tests pass); hosted deep links, anonymous rejection, and clean setup verified; full MusicBrainz genre list and 12 demo personas are live. See the [F07 November 29 handoff](./features/F07-release.md).
 - **Checkpoint D is blocked, not complete.** Checkpoints A/B have SQL and mocked-browser evidence, not a fully authenticated live two-account demonstration. Checkpoint C still needs that live integration evidence.
 
 See [setup and verification](../README.md) and [F07 release handoff](./features/F07-release.md) for the next actions.
@@ -143,4 +144,6 @@ Re-estimate after Checkpoint A using actual packet duration and blockers. Assign
 
 ## Next action
 
-Verify that the approved push to `main` completes the Cloudflare Worker deployment, then retest password reset there using the same browser profile that requested the link. Continue **F07A** with signed-in catalog search and a live two-account comparison/history journey; complete deep-link and clean-setup checks before claiming release readiness. Do not provision remote resources or alter production schemas merely because they appear on this roadmap.
+1. With approval, apply `20261129120000_profile_directory.sql` to production and push `main` so the directory goes live.
+2. Signed in on the live site: retest password reset, run the two-account comparison/history journey (production has 0 saved comparisons), and click through the directory to a demo persona.
+Deep links, anonymous rejection, and clean setup (without local Supabase) are verified. Do not provision remote resources or alter production schemas merely because they appear on this roadmap.
