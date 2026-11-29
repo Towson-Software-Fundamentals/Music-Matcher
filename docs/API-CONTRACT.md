@@ -75,6 +75,21 @@ Proposed v1 product limits, to confirm before coding:
 - Preferences: at most 100 per profile total; save RPC request JSON at most 64 KiB.
 - Search: trimmed query 2-100 Unicode code points, 10 results maximum.
 - History: page size 1-20, default 10.
+- Directory (`list_platform_profiles`): page size 1-50, default 24; optional search text up to 80 characters, matched case-insensitively against display name or handle as plain text (no wildcards).
+
+```ts
+// F02C directory. Signed-in callers with a profile only; otherwise UNAUTHENTICATED / PROFILE_NOT_READY.
+type DirectoryRequest = { limit?: number; query?: string; after?: DirectoryCursor };
+type DirectoryCursor = { name: string; id: UUID }; // opaque to clients: pass nextCursor back unchanged
+type DirectoryEntry = {
+  id: UUID; displayName: string; handle: string;
+  isYou: boolean;
+  available: boolean; // not you, sharing on, and at least one saved preference; rechecked by create_comparison
+};
+type DirectoryPage = { items: DirectoryEntry[]; nextCursor: DirectoryCursor | null };
+```
+
+The directory lists every profile, including those with sharing off, ordered by `(lower(displayName), id)` so tied names page without gaps or duplicates. It never returns email, Auth data, or preferences.
 
 These bound input and test scope, not a scaling architecture. Over-limit requests return `VALIDATION_FAILED`; never truncate silently.
 

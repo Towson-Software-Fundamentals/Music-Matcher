@@ -79,3 +79,12 @@ export function validatePreferences(items: PreferenceInput[]): string | null {
   }
   return null
 }
+
+// F02C all-user directory: minimal identity plus whether a comparison can be started right now.
+export const directoryCursorSchema = z.object({ name: z.string(), id: z.uuid() })
+export type DirectoryCursor = z.infer<typeof directoryCursorSchema>
+export const directoryEntrySchema = z.object({
+  id: z.uuid(), displayName: z.string(), handle: z.string(), isYou: z.boolean(), available: z.boolean(),
+}).strict()
+export type DirectoryEntry = z.infer<typeof directoryEntrySchema>
+export const directoryPageSchema = z.object({ items: z.array(directoryEntrySchema), nextCursor: directoryCursorSchema.nullable() })

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { getMyProfile } from './api'
 import type { OwnProfile } from '../../shared/contracts'
-export { getMyProfile, ensureMyProfile, updateMyProfile, lookupComparisonProfile } from './api'
+export { getMyProfile, ensureMyProfile, updateMyProfile, lookupComparisonProfile, listPlatformProfiles } from './api'
 export { Settings } from './screen'
 
 type ProfileState = {

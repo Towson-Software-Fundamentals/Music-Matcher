@@ -16,6 +16,24 @@ const snapshot = {
   score: 1, intersectionCount: 1, unionCount: 1,
   shared: [{ type: 'genre', normalizedValue: 'jazz', displayValueA: 'Jazz', displayValueB: 'Jazz' }], onlyA: [], onlyB: [],
 }
+const gone = '20000000-0000-4000-8000-000000000003'
+// 30 listeners so the directory needs a second page; Sam is the target used by create_comparison.
+const directory = [
+  { id: a, displayName: 'Alex', handle: 'alex', isYou: true, available: false },
+  { id: b, displayName: 'Sam', handle: 'sam', isYou: false, available: true },
+  { id: gone, displayName: 'Gone Quiet', handle: 'gone_quiet', isYou: false, available: true },
+  { id: '20000000-0000-4000-8000-000000000004', displayName: 'Private Pat', handle: 'private_pat', isYou: false, available: false },
+  ...Array.from({ length: 26 }, (_, n) => ({ id: `20000000-0000-4000-8000-1${String(n).padStart(11, '0')}`, displayName: `Zed Listener ${String(n).padStart(2, '0')}`, handle: `zed_${n}`, isYou: false, available: true })),
+].sort((x, y) => x.displayName.toLowerCase().localeCompare(y.displayName.toLowerCase()))
+function directoryPage(request: { limit?: number; query?: string; after?: { name: string; id: string } }) {
+  const q = request.query?.toLowerCase()
+  const matches = directory.filter(e => !q || e.displayName.toLowerCase().includes(q) || e.handle.includes(q))
+  const start = request.after ? matches.findIndex(e => e.id === request.after!.id) + 1 : 0
+  const size = request.limit ?? 24
+  const items = matches.slice(start, start + size)
+  const last = items[items.length - 1]
+  return { items, nextCursor: start + size < matches.length ? { name: last.displayName.toLowerCase(), id: last.id } : null }
+}
 async function mockBackend(page: Page, signedIn = true) {
   let preferences: { revision: number; items: object[] } = { revision: 0, items: [] }
   if (signedIn) {
@@ -44,7 +62,9 @@ async function mockBackend(page: Page, signedIn = true) {
       case 'list_my_comparisons': data = { items: [], nextCursor: null }; break
       case 'list_genres': data = { items: [] }; break
       case 'lookup_comparison_profile': data = { id: b, displayName: 'Sam', handle: 'sam' }; break
+      case 'list_platform_profiles': data = directoryPage(request); break
       case 'create_comparison':
+        if (request.targetProfileId === gone) return route.fulfill({ json: { data: null, error: { code: 'PROFILE_UNAVAILABLE', message: 'That profile is not available for comparison.' } } })
         expect(request.targetProfileId).toBe(b)
         expect(request.requestId).toMatch(/^[a-f0-9-]{36}$/)
         data = { id: resultId, createdAt }; break
@@ -144,6 +164,37 @@ test('looks up an eligible profile, compares and renders saved snapshot', async 
   await page.screenshot({ path: `test-results/result-${test.info().project.name}.png`, fullPage: true })
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Alex & Sam' })).toBeVisible()
+})
+
+test('browses the directory across pages and compares by clicking a listener', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto('/compare')
+  const list = page.getByRole('list', { name: 'Listeners' })
+  await expect(list.getByRole('listitem')).toHaveCount(24)
+  await expect(list.getByRole('listitem').filter({ hasText: '@alex' })).toContainText('You')
+  await expect(list.getByRole('listitem').filter({ hasText: '@private_pat' })).toContainText('Unavailable')
+  await page.getByRole('button', { name: 'Load more listeners' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(30)
+  await expect(page.getByRole('button', { name: 'Load more listeners' })).toHaveCount(0)
+  await page.getByRole('searchbox').fill('sa')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Compare with Sam (@sam)' }).click()
+  await expect(page.getByRole('heading', { name: 'Sam', exact: true })).toBeVisible()
+  await page.screenshot({ path: `test-results/directory-${test.info().project.name}.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Compare our music' }).click()
+  await expect(page.getByRole('heading', { name: 'Alex & Sam' })).toBeVisible()
+})
+
+test('a listener who turns sharing off after being picked shows a clear error', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto('/compare')
+  await page.getByRole('button', { name: 'Compare with Gone Quiet (@gone_quiet)' }).click()
+  await page.getByRole('button', { name: 'Compare our music' }).click()
+  await expect(page.getByRole('alert')).toContainText('not available for comparison')
+  await expect(page.getByRole('button', { name: 'Compare our music' })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/compare$/)
 })
 
 test('warns before discarding a draft and sign out hides protected data', async ({ page }) => {

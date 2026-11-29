@@ -1,6 +1,6 @@
 # F02: Profile identity and comparison consent
 
-Status: profile creation/settings and default-on sharing update implemented; SQL and mocked-browser verification available. All-user directory addition remains planned. Dependencies: F01. Read: shared contract and F01's session contract.
+Status: profile creation/settings and default-on sharing update implemented; SQL and mocked-browser verification available. The all-user directory (C) is implemented with SQL and mocked-browser tests. Dependencies: F01. Read: shared contract and F01's session contract.
 
 ## Ownership
 
@@ -61,7 +61,7 @@ Wire requests/results follow the shared envelope. `getMyProfile` returns success
 - **A:** Schema, RPC grants/RLS, unique-handle race, idempotent creation, cross-owner access, exact lookup, revision conflicts, consent tests.
 - **B:** Onboarding/settings, field errors, explicit consent copy/toggle, missing-profile routing, and stale-settings feedback.
 
-### C: Initial-launch directory addition (planned, not implemented)
+### C: Initial-launch directory addition (implemented)
 
 - Add `listPlatformProfiles` backed by an authenticated `list_platform_profiles` RPC. Define its DTO, bounded page size, stable ordering/cursor, and errors in the shared API contract before coding.
 - Return only profile ID, display name, handle, and comparison availability. Include all completed profiles, even if sharing is disabled; never expose email, Auth records, or raw preferences.
@@ -77,3 +77,4 @@ Wire requests/results follow the shared envelope. `getMyProfile` returns success
 - Schema/RPCs are in the initial MVP migration; follow-up migrations implement the new-profile default, optional onboarding opt-out, and one-time existing-profile update.
 - PGlite tests verify idempotence, handle conflicts, stale revision, default-on profile creation, the existing-profile update, opt-out, consent and API grants. Hosted rolled-back SQL smoke verifies profile creation.
 - Signup disclosure, the checked-by-default onboarding control, and dashboard sharing notice are implemented. Verify the disclosed onboarding/opt-out flow through real authenticated sessions before release.
+- **C (directory):** migration `20261129120000_profile_directory.sql` adds `list_platform_profiles` (security definer, `authenticated` only, owner-only table access unchanged) and a `(lower(display_name), id)` index. Adapter: `listPlatformProfiles` in [api.ts](../../src/features/profiles/api.ts); DTOs in the [shared contract](../API-CONTRACT.md). [tests/directory.test.ts](../../tests/directory.test.ts) covers anonymous and no-profile rejection, minimal fields, full coverage across page sizes 1/3/7/24 with ten tied names, search, wildcard safety, sharing changes, directory-to-comparison, and request validation. Existing signup and Settings copy already disclose directory visibility.

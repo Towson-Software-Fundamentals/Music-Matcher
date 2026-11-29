@@ -24,7 +24,7 @@ RPC: `create_comparison`. Client never submits requester, score, normalized pref
 
 The compare screen consumes F02's exact-handle lookup, shows the selected target, then calls this API. A new deliberate comparison creates a new request ID; a retry of the same attempt reuses it. Clear stale selections if the handle changes. On success, the app navigates to `/comparisons/:id`.
 
-Initial-launch addition (planned, not implemented): the primary discovery flow will consume F02's paginated all-user directory and open this screen with the clicked target selected. Exact-handle lookup remains available as an alternate route; both entry points use the same creation API and saved-result view.
+Initial-launch addition (implemented): the primary discovery flow consumes F02's paginated all-user directory and open this screen with the clicked target selected. Exact-handle lookup remains available as an alternate route; both entry points use the same creation API and saved-result view.
 
 ## Stored result contract for F06
 
@@ -89,3 +89,4 @@ Do not implement AI, history queries, or duplicate client-side authoritative sco
 - Tests cover 0/1/one-third scores, self/missing/empty/nonconsenting targets, repeat request IDs, snapshots, and persistence. Hosted rolled-back SQL smoke independently verified one-third and snapshot immutability.
 - Local 100-preference-per-profile comparison plus persistence measured **2.4 ms** in PGlite on Node 24.18.0; this is not hosted network latency.
 - Live Auth two-user browser flow, simultaneous multi-connection idempotency/opt-out races, and hosted timing remain unrun. No AI or alternate matching rule was added.
+- **C (directory UI):** [directory.tsx](../../src/features/comparison/directory.tsx) lists all listeners with search, paging, You/Unavailable labels, loading, empty, and error/retry states; selecting an available listener fills the confirmation panel in [screen.tsx](../../src/features/comparison/screen.tsx), which creates the comparison through the same API. If `create_comparison` returns `PROFILE_UNAVAILABLE` or `INSUFFICIENT_PREFERENCES` the selection clears and the directory reloads. Playwright covers paging, search, labels, click-through to a saved result, and a target that becomes unavailable, at mobile and desktop widths with axe.
