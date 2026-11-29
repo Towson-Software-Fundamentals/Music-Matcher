@@ -230,3 +230,111 @@ test('warns before discarding a draft and sign out hides protected data', async 
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
   await expect(page.getByText('Unstored artist', { exact: true })).not.toBeVisible()
 })
+
+// ---- F09B: Spotify import (accounts.spotify.com and api.spotify.com are mocked) ----
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type' }
+async function mockSpotify(page: Page, options: { authorize?: 'ok' | 'denied'; api?: 'ok' | 403 } = {}) {
+  const seen = { tokenBody: '', authHeaders: [] as string[] }
+  await page.route('https://accounts.spotify.com/authorize**', route => {
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(url.searchParams.get('scope')).toBe('user-top-read user-follow-read user-read-recently-played user-library-read')
+    const back = new URL(url.searchParams.get('redirect_uri')!)
+    if (options.authorize === 'denied') back.searchParams.set('error', 'access_denied')
+    else back.searchParams.set('code', 'test-code')
+    back.searchParams.set('state', url.searchParams.get('state')!)
+    return route.fulfill({ status: 302, headers: { location: back.toString() } })
+  })
+  await page.route('https://accounts.spotify.com/api/token', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    seen.tokenBody = route.request().postData() ?? ''
+    return route.fulfill({ headers: cors, json: { access_token: 'spotify-test-token', token_type: 'Bearer', refresh_token: 'ignored' } })
+  })
+  await page.route('https://api.spotify.com/**', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    seen.authHeaders.push(route.request().headers().authorization ?? '')
+    if (options.api === 403) return route.fulfill({ status: 403, headers: cors, json: { error: { status: 403 } } })
+    const path = new URL(route.request().url()).pathname
+    const track = (name: string, artist: string) => ({ name, artists: [{ name: artist }] })
+    const json = path.endsWith('/me/top/artists') ? { items: [{ name: 'Adele', genres: ['soul', 'pop'] }, { name: 'Burna Boy', genres: ['afrobeats'] }] }
+      : path.endsWith('/me/top/tracks') ? { items: [track('Hello', 'Adele'), track('Last Last', 'Burna Boy')] }
+        : path.endsWith('/me/following') ? { artists: { items: [{ name: 'Arijit Singh', genres: ['filmi'] }, { name: 'Adele', genres: ['soul'] }], next: null } }
+          : path.endsWith('/me/player/recently-played') ? { items: [{ track: track('Kesariya', 'Arijit Singh') }, { track: track('Hello', 'Adele') }] }
+            : path.endsWith('/me/tracks') ? { items: [{ track: track('Essence', 'Wizkid') }, { track: null }], next: null } : null
+    return json ? route.fulfill({ headers: cors, json }) : route.fulfill({ status: 404, headers: cors, json: {} })
+  })
+  return seen
+}
+
+test('imports from Spotify into the draft, marks existing items, and saves only on Save', async ({ page }) => {
+  await mockBackend(page)
+  const seen = await mockSpotify(page)
+  await page.goto('/preferences')
+  await page.getByLabel('Custom artist', { exact: true }).fill('Adele')
+  await page.getByRole('button', { name: 'Add custom artist', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Import from Spotify (beta)' })).toBeDisabled()
+  await expect(page.getByText('Save or cancel your edits first.')).toBeVisible()
+  await page.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(page.getByText('Preferences saved')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
+  const review = page.getByRole('region', { name: 'Review your Spotify import' })
+  await expect(review).toBeVisible()
+  await expect(page).toHaveURL(/\/preferences$/)
+  expect(seen.tokenBody).toContain('code=test-code')
+  expect(seen.tokenBody).toMatch(/code_verifier=[\w-]{43,128}/)
+  expect(seen.authHeaders.every(h => h === 'Bearer spotify-test-token')).toBe(true)
+
+  const artists = review.getByRole('list', { name: 'Spotify artists' })
+  await expect(artists.getByRole('checkbox')).toHaveCount(3)
+  await expect(artists.getByRole('checkbox', { name: /Adele.*Already added/ })).toBeDisabled()
+  await expect(artists.getByText('Top · Followed')).toBeVisible()
+  const songs = review.getByRole('list', { name: 'Spotify songs' })
+  await expect(songs.getByRole('checkbox')).toHaveCount(4)
+  await expect(songs.getByText('Adele — Top · Recently played')).toBeVisible()
+  await expect(review.getByRole('list', { name: 'Spotify genres' }).getByRole('checkbox')).toHaveCount(4)
+  await expect(review.getByText('10 selected · 11 of 100 used')).toBeVisible()
+  await songs.getByRole('checkbox', { name: /Essence/ }).uncheck()
+  await expect(review.getByText('9 selected · 10 of 100 used')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  await page.screenshot({ path: `test-results/spotify-review-${test.info().project.name}.png`, fullPage: true })
+
+  await review.getByRole('button', { name: 'Add 9 selected to draft' }).click()
+  await expect(review).toHaveCount(0)
+  await expect(page.getByText('Added 9 from Spotify to your draft. Review them, then Save.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Burna Boy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Essence' })).toHaveCount(0)
+  await expect(page.getByText('Unsaved changes')).toBeVisible()
+  await page.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(page.getByText('Preferences saved')).toBeVisible()
+  await expect(page.getByText('10/100')).toBeVisible()
+  // The token never reaches storage and the one-time PKCE values are gone.
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+  expect(stored).not.toContain('spotify-test-token')
+  expect(stored).not.toContain('spotify-import-pkce')
+})
+
+test('Spotify cancel and not-allowlisted errors return to Preferences with a clear message', async ({ page }) => {
+  await mockBackend(page)
+  await mockSpotify(page, { authorize: 'denied' })
+  await page.goto('/preferences')
+  await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
+  await expect(page.getByText('Spotify import was cancelled. Nothing was changed.')).toBeVisible()
+  await expect(page).toHaveURL(/\/preferences$/)
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockBackend(page)
+  await mockSpotify(page, { api: 403 })
+  await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
+  await expect(page.getByText('Spotify import is in limited beta, and your Spotify account isn’t enabled yet.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Review your Spotify import' })).toHaveCount(0)
+})
+
+test('a Spotify callback without a started import is rejected', async ({ page }) => {
+  await mockBackend(page)
+  await mockSpotify(page)
+  await page.goto('/import/spotify/callback?code=forged&state=forged')
+  await expect(page.getByText('This Spotify import link expired. Start the import again.')).toBeVisible()
+  await expect(page).toHaveURL(/\/preferences$/)
+})

@@ -8,6 +8,7 @@ import { ProfileProvider, useProfile, Settings } from '../features/profiles/publ
 import { Preferences } from '../features/preferences/public'
 import { Compare } from '../features/comparison/public'
 import { Dashboard, ResultScreen } from '../features/results/public'
+import { CALLBACK_PATH, SpotifyCallback, spotifyClientId } from '../features/streaming-import/public'
 
 function Shell() {
   const { user, loading } = useAuth()
@@ -44,6 +45,7 @@ const router = createBrowserRouter([{
       { path: '/dashboard', element: <Dashboard /> }, { path: '/settings', element: <Settings /> },
       { path: '/preferences', element: <Preferences /> }, { path: '/compare', element: <Compare /> },
       { path: '/comparisons/:id', element: <ResultScreen /> },
+      { path: CALLBACK_PATH, element: <SpotifyCallback clientId={spotifyClientId()} /> },
     ] },
     { path: '*', element: <section className="panel"><h1>This track doesn’t exist.</h1><Link to="/">Back home</Link></section> },
   ],

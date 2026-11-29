@@ -15,6 +15,8 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
       VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key-only-not-a-real-credential',
+      // Fake 32-hex Spotify client ID so the import button shows; every Spotify call is mocked in the tests.
+      VITE_SPOTIFY_CLIENT_ID: '0123456789abcdef0123456789abcdef',
     },
     reuseExistingServer: false,
   },

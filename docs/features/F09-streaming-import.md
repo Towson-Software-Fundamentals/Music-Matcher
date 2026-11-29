@@ -1,6 +1,6 @@
 # F09: Streaming import (Spotify beta)
 
-Status: F09A (Spotify client and mapping) implemented and unit-tested; F09B (callback and review UI) and F09C (beta setup) not started. Dependencies: F03 (preference editor and validation), F01 (signed-in routes). Read: the shared contract, F03's `PreferenceInput` and `validatePreferences`, and `src/features/preferences/screen.tsx`.
+Status: F09A (Spotify client and mapping) and F09B (button, callback route and review list) implemented and tested; F09C (Spotify app, Client ID and live check) not started. Dependencies: F03 (preference editor and validation), F01 (signed-in routes). Read: the shared contract, F03's `PreferenceInput` and `validatePreferences`, and `src/features/preferences/screen.tsx`.
 
 This is a new scope addition. The MVP plan deferred streaming imports. It speeds up profile setup but doesn't replace it: manual entry and catalog search stay the main path.
 
@@ -132,4 +132,11 @@ Estimated effort: about 1–2 days in total. That's a rough figure; re-estimate 
 - [public.ts](../../src/features/streaming-import/public.ts): entry point and `isSpotifyImportEnabled()` (needs a 32-character `VITE_SPOTIFY_CLIENT_ID`; added to `.env.example`).
 - [tests/streaming-import.test.ts](../../tests/streaming-import.test.ts): 19 tests with a fake Spotify, including the RFC 7636 challenge vector (cross-checked with OpenSSL), token never written to storage, every error path, page caps, off-host pagination, timeout, merging, genres, already-added items, the 95-used limit case, and output passing `validatePreferences`.
 
-**Next (F09B):** protected `/import/spotify/callback` route, the "Import from Spotify (beta)" button on Preferences (disabled with unsaved edits), the review list, and Playwright tests with mocked `accounts.spotify.com` and `api.spotify.com`. F09C needs the owner's Spotify developer app and Client ID.
+**F09B (done 2026-11-29):**
+
+- [screens.tsx](../../src/features/streaming-import/screens.tsx): `SpotifyImportButton` (disclosure text; starts PKCE with `sessionStorage` and redirect `<origin>/import/spotify/callback`), `SpotifyCallback` (removes `code`/`state` from the address bar first, exchanges once even under StrictMode, fetches listening, then returns to `/preferences` with `{spotifyImport: {listening} | {error}}` in router state; the token is never stored), and `ImportReview` (Artists / Songs / Genres tick lists with sources and subtitles, "Already added" disabled, select-all/clear per section, first 20 then "Show all", "N selected · M of 100 used", cap enforced, "Add N selected to draft").
+- [App.tsx](../../src/app/App.tsx) adds the protected callback route. [Preferences](../../src/features/preferences/screen.tsx) shows the button (only when `VITE_SPOTIFY_CLIENT_ID` is set; disabled with unsaved edits), opens the review from router state, then clears that state so reload/Back doesn't reopen it. Imported items are ordinary custom entries; nothing is saved until Save.
+- Default time range is `medium_term` (about 6 months); no selector yet.
+- Playwright (desktop 1280px and mobile 375px, axe): happy path with token/PKCE checks and no token in storage, existing items, untick and counter, add then Save; cancel (`access_denied`); 403 not-allowlisted; forged callback → "link expired". The e2e server uses a fake client ID and mocks every Spotify host.
+
+**Next (F09C):** register the Spotify app (owner needs Premium), add both redirect URIs, allowlist up to 5 accounts, set `VITE_SPOTIFY_CLIENT_ID` in `.env.local` and the Cloudflare build, then run the live check above.

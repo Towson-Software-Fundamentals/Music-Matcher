@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useBlocker } from 'react-router-dom'
+import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Disc3, Guitar, Mic2, Plus, X } from 'lucide-react'
 import { CatalogPicker } from '../catalog/public'
+import { ImportReview, SpotifyImportButton, importErrorMessage, readImportState, spotifyClientId, type Listening } from '../streaming-import/public'
 import { getMyPreferences, saveMyPreferences } from './api'
 import { type CatalogItem, type PreferenceInput, type PreferenceSet, type PreferenceType, validatePreferences } from '../../shared/contracts'
 import { Feedback, Loading, PageHeading } from '../../shared/ui'
@@ -19,11 +20,17 @@ function drafts(set: PreferenceSet): Draft[] {
 }
 
 export function Preferences() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  // A Spotify import arrives once through router state from the callback route (F09B).
+  const [incoming] = useState(() => readImportState(location.state))
+  const [review, setReview] = useState<Listening | null>(incoming && 'listening' in incoming ? incoming.listening : null)
+  const spotifyId = spotifyClientId()
   const [saved, setSaved] = useState<PreferenceSet | null>(null)
   const [draft, setDraft] = useState<Draft[]>([])
   const [type, setType] = useState<PreferenceType>('artist')
   const [custom, setCustom] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(incoming && 'error' in incoming ? importErrorMessage(incoming.error) : '')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
@@ -36,6 +43,10 @@ export function Preferences() {
     if (result.error) { setError(result.error.message); return }
     setSaved(result.data); setDraft(drafts(result.data)); setUncertain(false)
   }
+  useEffect(() => {
+    // Drop the import from history so a reload or Back doesn't show it again.
+    if (incoming) navigate('/preferences', { replace: true, state: null })
+  }, [incoming, navigate])
   useEffect(() => {
     let active = true
     void getMyPreferences().then(result => {
@@ -60,6 +71,13 @@ export function Preferences() {
     }
     setDraft(next); setCustom(''); setError(''); setMessage('')
   }
+  function addImported(inputs: PreferenceInput[]) {
+    const next = [...draft, ...inputs.map(input => ({ key: crypto.randomUUID(), input, label: input.source === 'custom' ? input.displayValue : '' }))]
+    const validation = validatePreferences(next.map(d => d.input))
+    if (validation) { setError(validation); return }
+    setDraft(next); setReview(null); setError('')
+    setMessage(`Added ${inputs.length} from Spotify to your draft. Review them, then Save.`)
+  }
   function addCatalog(item: CatalogItem) {
     add({ type: item.type, source: 'catalog', catalogItemId: item.id }, item.displayValue)
   }
@@ -81,7 +99,9 @@ export function Preferences() {
   }
   if (!saved && !error) return <Loading />
   return <><PageHeading eyebrow="YOUR ROTATION" title="What moves you?">Big names, niche genres, that song on repeat. Make this space sound like you.</PageHeading>
-    <div className="editor-grid"><section className="panel">
+    {review && saved && <ImportReview listening={review} existing={draft.map(d => ({ type: d.input.type, displayValue: d.label }))}
+      onAdd={addImported} onCancel={() => { setReview(null); setMessage('Spotify import cancelled. Nothing was added.') }} />}
+    <div className="editor-grid"><div><section className="panel">
       <div className="tabs" role="group" aria-label="Preference category">{kinds.map(({ type: kind, label, icon: Icon }) => <button key={kind} aria-pressed={kind === type} className={kind === type ? 'active' : ''} onClick={() => { setType(kind); setCustom('') }}><Icon size={17} />{label}</button>)}</div>
       <CatalogPicker key={type} type={type} onSelect={addCatalog} />
       <div className="divider"><span>OR GO OFF THE RECORD</span></div>
@@ -90,6 +110,9 @@ export function Preferences() {
         <button disabled={busy || !saved}><Plus size={16} />Add custom {type}</button>
       </form>
     </section>
+    {spotifyId && !review && <section className="panel"><SpotifyImportButton clientId={spotifyId} disabled={busy || !saved || dirty}
+      disabledReason={dirty ? 'Save or cancel your edits first.' : undefined} /></section>}
+    </div>
     <form className="panel stack" onSubmit={save}><div className="section-title"><h2>Your favorites</h2><span className="count">{draft.length}/100</span></div>
       <Feedback>{error}</Feedback><Feedback kind="success">{message}</Feedback>
       {!draft.length && <div className="empty"><Disc3 size={38} /><h3>Your next favorite starts here.</h3><p>Search the catalog or add something custom.</p></div>}
