@@ -1,23 +1,27 @@
 # F09: Streaming import (Spotify beta)
 
-Status: planned, not implemented. Dependencies: F03 (preference editor and validation), F01 (signed-in routes). Read: the shared contract, F03's `PreferenceInput` and `validatePreferences`, and `src/features/preferences/screen.tsx`.
+Status: F09A (Spotify client and mapping) implemented and unit-tested; F09B (callback and review UI) and F09C (beta setup) not started. Dependencies: F03 (preference editor and validation), F01 (signed-in routes). Read: the shared contract, F03's `PreferenceInput` and `validatePreferences`, and `src/features/preferences/screen.tsx`.
 
 This is a new scope addition. The MVP plan deferred streaming imports. It speeds up profile setup but doesn't replace it: manual entry and catalog search stay the main path.
 
 ## Goal
 
-A signed-in user can connect Spotify once, see their top artists and songs (and genres taken from those artists), tick the ones they want, and add them to the preference editor's **unsaved draft**. They then review the draft and click Save as usual. Nothing is saved automatically, and nothing about the Spotify account is kept.
+A signed-in user can connect Spotify once, see their top artists and songs, the artists they follow, what they played recently and their liked songs (plus genres taken from those artists), tick the ones they want, and add them to the preference editor's **unsaved draft**. They then review the draft and click Save as usual. Nothing is saved automatically, and nothing about the Spotify account is kept.
 
 ## Constraints that shape the design
 
-These were checked on 2026-11-19 and must be rechecked before building.
+These were checked on 2026-11-19 and rechecked on 2026-11-29 against the February 2026 changelog, which lists all four read endpoints below as still available in Development Mode.
 
 | Constraint | Source | Consequence |
 | --- | --- | --- |
 | Spotify's tester mode allows **5 users per app**, each added by hand in the Spotify dashboard. The app owner needs **Spotify Premium**. | [Spotify, Feb 2026](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) | Ship as a **"Beta: limited testers"** feature. Opening it to everyone requires Spotify's approval for wider access, which reportedly needs a registered business with about 250k monthly users. A class project can't qualify. |
-| `GET /v1/me/top/{artists,tracks}` needs the `user-top-read` permission. `time_range` is `short_term` (~4 weeks), `medium_term` (~6 months, the default) or `long_term` (~1 year). At most 50 items. | [API reference](https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks) | Request only `user-top-read`. Fetch 50 artists and 50 tracks for one user-chosen time range. |
+| `GET /v1/me/top/{artists,tracks}` needs `user-top-read`. `time_range` is `short_term` (~4 weeks), `medium_term` (~6 months, the default) or `long_term` (~1 year). At most 50 items. | [API reference](https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks) | Fetch 50 artists and 50 tracks for one time range. |
+| **Follows:** `GET /v1/me/following?type=artist` needs `user-follow-read`. Cursor-paged, 50 per page. | [Feb 2026 changelog](https://developer.spotify.com/documentation/web-api/references/changes/february-2026) | Fetch up to 200 followed artists (4 pages). |
+| **Listens:** `GET /v1/me/player/recently-played` needs `user-read-recently-played`. Returns only the **last 50 plays**; Spotify offers no full history. | Feb 2026 changelog | Fetch the last 50 plays and merge repeats. |
+| **Liked songs:** `GET /v1/me/tracks` needs `user-library-read`. Offset-paged, 50 per page. | Feb 2026 changelog | Fetch up to 200 liked songs (4 pages). |
+| Artist `followers` and `popularity` and track `popularity` were removed in Feb 2026; "Get Several Artists" was removed. | [migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) | Use names only; genres only from artist objects already returned. |
 | The artist `genres` field is **deprecated** and can be empty. Artist `popularity` was removed in the Feb 2026 changes. | [API reference](https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks), [migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) | Genres are a bonus: hide the Genres section when there's no data. Don't rely on popularity. |
-| PKCE sign-in (Authorization Code with PKCE) needs no client secret. The redirect URI must match a registered URI exactly. | [PKCE guide](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) | Everything runs in the browser. No Edge Function, no stored secret and no database changes. |
+| PKCE sign-in (Authorization Code with PKCE) needs no client secret. The redirect URI must match a registered URI exactly. | [PKCE guide](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) | Everything runs in the browser. No Edge Function, no stored secret and no database changes. Request exactly four read scopes: `user-top-read user-follow-read user-read-recently-played user-library-read`. |
 | Users who aren't on the allowlist can sign in to Spotify, but their API calls fail. | Tester-mode behavior | Show a clear message: "Spotify import is in limited beta." |
 
 ## Data flow
@@ -26,12 +30,12 @@ These were checked on 2026-11-19 and must be rechecked before building.
 Preferences screen ──"Import from Spotify (beta)"──► accounts.spotify.com/authorize (PKCE, state, scope=user-top-read)
         ▲                                                         │
         │ in-memory router state (never the URL)                  ▼
-Review list ◄── map + dedupe ◄── GET /me/top/artists, /me/top/tracks ◄── /import/spotify/callback (exchange code)
+Review list ◄── map + dedupe ◄── top artists/tracks, followed artists, recently played, liked songs ◄── /import/spotify/callback (exchange code)
         │                                                         └── discard token, verifier, state
         └── "Add selected" ──► preference draft (custom entries) ──► existing Save → save_my_preferences
 ```
 
-- **Browser only.** The access token stays in memory for the two API calls and is then dropped. It's never sent to our backend, stored in localStorage or the database, or logged. The refresh token is ignored. Importing again means signing in to Spotify again, which is acceptable for a once-per-setup action.
+- **Browser only.** The access token stays in memory for the API calls and is then dropped. It's never sent to our backend, stored in localStorage or the database, or logged. The refresh token is ignored. Importing again means signing in to Spotify again, which is acceptable for a once-per-setup action.
 - **PKCE values.** The code verifier and `state` go in `sessionStorage`, which is per-tab. They're deleted as soon as the code is exchanged or the flow fails. The callback rejects a missing or mismatched `state`. After the exchange it calls `history.replaceState` to remove `code` from the address bar.
 - **Unsaved edits.** Starting the import leaves the page, so the button is disabled while there are unsaved edits ("Save or cancel your edits first"). This avoids losing the draft.
 - **No server changes.** Imported items become ordinary `custom` preferences, so the existing validation, the 100-item cap, duplicate checks and comparison all apply unchanged.
@@ -40,12 +44,12 @@ Review list ◄── map + dedupe ◄── GET /me/top/artists, /me/top/tracks
 
 Mapping is done by pure functions, which makes it easy to unit test.
 
-- **Artist** → `{type: 'artist', source: 'custom', displayValue: artist.name}`.
-- **Track** → `{type: 'song', source: 'custom', displayValue: track.name}`. The artist names are shown as a subtitle in the review list but **not saved**. Catalog-picked songs store only the title, so text matching (`jaccard-text-v1`) works the same both ways. Same-title songs by different artists are an existing limitation.
-- **Genre** → count `genres` across the imported artists and offer the top 10 by count. If every artist has empty genres, the section is hidden.
+- **Artist** → `{type: 'artist', source: 'custom', displayValue: artist.name}`. Top artists come first in Spotify's order, then followed artists not already listed. Each candidate records where it came from (`top`, `followed`) so the review list can show "Top · Followed".
+- **Track** → `{type: 'song', source: 'custom', displayValue: track.name}`. The artist names are shown as a subtitle in the review list but **not saved**. Catalog-picked songs store only the title, so text matching (`jaccard-text-v1`) works the same both ways. Same-title songs by different artists are an existing limitation. Order: top tracks, then recently played, then liked songs; repeats merge and keep every source (`top`, `recent`, `liked`).
+- **Genre** → count `genres` across all imported artists (top and followed) and offer the top 10 by count. If every artist has empty genres, the section is hidden.
 - **Cleanup:** trim, drop empty names or names over 200 characters, and remove duplicates by `type + normalize(name)`.
 - **Already in your draft:** items whose normalized value is already there are shown as "Already added" and can't be selected.
-- **Default ticks:** items are pre-ticked in Spotify's rank order, about 15 artists, 15 songs and 5 genres, but never more than the remaining room under the 100-item limit. The counter shows "N selected · M of 100 used".
+- **Default ticks:** items are pre-ticked in rank order, up to 15 artists, 15 songs and 5 genres, taken in turns (artist, song, genre…) so a nearly full profile still gets a mix, and never more than the remaining room under the 100-item limit. The counter shows "N selected · M of 100 used".
 
 ## Ownership and files
 
@@ -62,12 +66,17 @@ tests/e2e/streaming-import.spec.ts   # Playwright with intercepted Spotify route
 ```
 
 ```ts
+type ImportSource = "top" | "followed" | "recent" | "liked";
 type ImportCandidate = {
+  key: string;             // type:normalized name
   type: "artist" | "genre" | "song";
   name: string;            // saved as displayValue
   subtitle: string | null; // e.g. track artists; display only
-  rank: number;            // provider order, 1-based
-  source: "spotify";
+  rank: number;            // order within its type, 1-based
+  sources: ImportSource[]; // where Spotify listed it (genres: [])
+  alreadyAdded: boolean;   // already in the draft; not selectable
+  selected: boolean;       // default tick
+  provider: "spotify";
 };
 type ImportError = "CANCELLED" | "STATE_MISMATCH" | "NOT_ALLOWLISTED" | "PROVIDER_UNAVAILABLE" | "NO_DATA";
 ```
@@ -101,7 +110,7 @@ The callback is a deep link, so it relies on the Worker's SPA fallback (`not_fou
 
 ## Packets and acceptance
 
-- **F09A: Spotify client and mapping (no UI).** PKCE verifier and challenge (base64url SHA-256), the authorize URL (the only permission is `user-top-read`), the token exchange, and fetching top items with a timeout, all with `fetch` injected. Mapping, removing duplicates, deriving genres and default ticks against the 100-item limit. Unit tests: challenge test vectors, state mismatch, `access_denied`, 403 → `NOT_ALLOWLISTED`, 429/5xx/timeout, empty lists, empty genres, overlong and blank names, items already in the draft, the limit when 95 items are already used, and that the token never reaches storage (spy on `localStorage` and `sessionStorage`).
+- **F09A: Spotify client and mapping (no UI).** PKCE verifier and challenge (base64url SHA-256), the authorize URL (the four read scopes above), the token exchange, and fetching top items, followed artists, recent plays and liked songs with a timeout and page caps, all with `fetch` injected. Mapping, removing duplicates, deriving genres and default ticks against the 100-item limit. Unit tests: challenge test vectors, state mismatch, `access_denied`, 403 → `NOT_ALLOWLISTED`, 429/5xx/timeout, empty lists, empty genres, overlong and blank names, items already in the draft, the limit when 95 items are already used, and that the token never reaches storage (spy on `localStorage` and `sessionStorage`).
 - **F09B: Callback route and review UI.** The protected `/import/spotify/callback` route, URL cleanup, passing candidates to `/preferences` through router state, the review list with tick boxes, "Already added" items, the counter and "Add selected" into the draft, and the button disabled while there are unsaved edits. Playwright tests mock `accounts.spotify.com` and `api.spotify.com` for the happy path, cancel, not-allowlisted and provider errors. Run them at 375px and 1280px with axe. Check that nothing is saved until Save is clicked.
 - **F09C: Beta setup and live check.** With your approval: register the Spotify app (the owner needs Premium), add the redirect URIs and allowlist the demo accounts, then set `VITE_SPOTIFY_CLIENT_ID` in the Cloudflare build. On the live site, import with one allowlisted account and one account that isn't allowlisted. Save, reload, compare with a second account, and record the results. Update the README setup notes.
 
@@ -112,9 +121,15 @@ Estimated effort: about 1–2 days in total. That's a rough figure; re-estimate 
 1. Accept Spotify import as a **5-tester beta**. The real fix, Spotify's approval for wider access, isn't available to this project.
 2. Who owns the Spotify developer app (they need Premium), and which up to 5 accounts are the testers?
 3. AI and Spotify terms: confirm that saved imported preferences may go to F08 insights, or add the `origin` marker and leave them out.
-4. Which time range to fetch by default: `medium_term` (~6 months, proposed) or a selector for all three.
+4. Which time range to fetch by default: `medium_term` (~6 months, proposed) or a selector for all three. (F09A accepts any of the three; F09B decides the UI.)
 5. Out of scope: Apple Music ($99/yr developer account, no "top artists" data) and Last.fm (only covers people who track their listening with Last.fm). Either can reuse `ImportCandidate` and the review UI later.
 
 ## Implementation handoff
 
-Not started.
+**F09A (2026-11-29):**
+- [spotify.ts](../../src/features/streaming-import/spotify.ts): PKCE verifier/challenge, `startAuthorization` (four read scopes; one-time values in an injected per-tab store), `completeAuthorization` (cancel, state mismatch, missing values, expired code → `STATE_MISMATCH`; always clears stored values; token returned in memory only), and `fetchListening` (top artists/tracks for the range, followed artists and liked songs up to 200 each, last 50 plays; 10 s timeout; 403 → `NOT_ALLOWLISTED`; other failures → `PROVIDER_UNAVAILABLE`; all-empty → `NO_DATA`; pagination links followed only on `api.spotify.com`).
+- [mapping.ts](../../src/features/streaming-import/mapping.ts): cleaning, merging across lists with sources, genre derivation (top 10 by artist count, each artist counted once), "already added" against the draft, default ticks taken in turns within the 100-item limit, and conversion to custom `PreferenceInput`s.
+- [public.ts](../../src/features/streaming-import/public.ts): entry point and `isSpotifyImportEnabled()` (needs a 32-character `VITE_SPOTIFY_CLIENT_ID`; added to `.env.example`).
+- [tests/streaming-import.test.ts](../../tests/streaming-import.test.ts): 19 tests with a fake Spotify, including the RFC 7636 challenge vector (cross-checked with OpenSSL), token never written to storage, every error path, page caps, off-host pagination, timeout, merging, genres, already-added items, the 95-used limit case, and output passing `validatePreferences`.
+
+**Next (F09B):** protected `/import/spotify/callback` route, the "Import from Spotify (beta)" button on Preferences (disabled with unsaved edits), the review list, and Playwright tests with mocked `accounts.spotify.com` and `api.spotify.com`. F09C needs the owner's Spotify developer app and Client ID.
