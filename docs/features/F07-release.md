@@ -109,7 +109,7 @@ Next: verify production recovery and continue F07A with signed-in catalog search
 
 ## Verification handoff — November 29, 2026 (macOS, pre-demo)
 
-Directory (F02C/F05C) is implemented and committed (`151e80b`) but **not deployed**: its migration `20261129120000_profile_directory.sql` is not applied to production and `main` is not pushed. Deploying it is the remaining code step before the directory can be demoed live.
+Directory (F02C/F05C) is implemented (`151e80b`) and **deployed on 2026-11-29**: migration `20261129120000_profile_directory` applied to production and recorded in its migration history, then `main` pushed (`4c2fad8`); the live site served the new build about 2 minutes later. In production, signed-out calls are rejected (permission denied), `authenticated` has execute, and a call as `demo_rock` listed all 14 profiles with only `id`, `displayName`, `handle`, `isYou`, `available` (itself marked as you, the rest available).
 
 Passed:
 
@@ -124,7 +124,7 @@ Still requires a person signed in on the live site (cannot be automated here wit
 
 1. **Password reset:** request a reset link for a real account, open it in the same browser, set a new password, sign in.
 2. **Two-account journey:** with two real accounts, each saves favorites (include one catalog search pick), one compares with the other, both reopen the saved result from Overview, and one reloads the result URL. Production currently has **0 saved comparisons**.
-3. **Directory (after deploy):** browse, search, load more, click a demo persona, compare.
+3. **Directory:** browse, search, load more, click a demo persona, compare.
 
 Not done: multi-connection races, hosted timing for 100 preferences, AI insights (P2).
 

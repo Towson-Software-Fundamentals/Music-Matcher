@@ -1,6 +1,6 @@
 # F02: Profile identity and comparison consent
 
-Status: profile creation/settings and default-on sharing update implemented; SQL and mocked-browser verification available. The all-user directory (C) is implemented with SQL and mocked-browser tests. Dependencies: F01. Read: shared contract and F01's session contract.
+Status: profile creation/settings and default-on sharing update implemented; SQL and mocked-browser verification available. The all-user directory (C) is implemented, tested, and deployed to production (2026-11-29). Dependencies: F01. Read: shared contract and F01's session contract.
 
 ## Ownership
 

@@ -2,7 +2,7 @@
 
 Status: code implemented through P1, with local automated checks and deployed backend smoke checks. Release gates remain incomplete; see progress below.
 
-Scope update: the all-user directory and click-through comparison are required for the initial launch. They are implemented and tested (`151e80b`) but not yet deployed to production.
+Scope update: the all-user directory and click-through comparison are required for the initial launch. They are implemented, tested (`151e80b`) and deployed: migration `20261129120000_profile_directory` was applied to production and `main` pushed on 2026-11-29.
 
 Default-on comparison sharing is implemented for new profiles, with signup disclosure and an onboarding opt-out. A one-time migration enables existing profiles, including those previously disabled; later opt-outs remain respected. Signed-in users see a dashboard notice when sharing is enabled.
 
@@ -144,6 +144,5 @@ Re-estimate after Checkpoint A using actual packet duration and blockers. Assign
 
 ## Next action
 
-1. With approval, apply `20261129120000_profile_directory.sql` to production and push `main` so the directory goes live.
-2. Signed in on the live site: retest password reset, run the two-account comparison/history journey (production has 0 saved comparisons), and click through the directory to a demo persona.
+1. Signed in on the live site: retest password reset, run the two-account comparison/history journey (production has 0 saved comparisons), and click through the directory to a demo persona.
 Deep links, anonymous rejection, and clean setup (without local Supabase) are verified. Do not provision remote resources or alter production schemas merely because they appear on this roadmap.
