@@ -1,6 +1,6 @@
 # F07: Integration and reproducible release
 
-Status: partial; Auth URLs and custom SMTP are configured, the recovery fix and default-on sharing update are deployed to the Cloudflare Worker, and the signup disclosure is browser-verified. The user has confirmed a two-account genre comparison. Production reset verification, working signed-in artist search, saved-result reopening/deep-link checks, and remaining frontend release checks remain. Dependencies: F01, F04, F06 and their completed prerequisites.
+Status: partial; Auth URLs and custom SMTP are configured, the recovery fix and default-on sharing update are deployed to the Cloudflare Worker, and the signup disclosure is browser-verified. The catalog CORS fix is deployed and its origin preflights pass. The user has confirmed a two-account genre comparison. Production reset verification, a signed-in artist-search retry, saved-result reopening/deep-link checks, and remaining frontend release checks remain. Dependencies: F01, F04, F06 and their completed prerequisites.
 
 ## Ownership and API boundary
 
@@ -140,8 +140,8 @@ Not done: multi-connection races, hosted timing for 100 preferences, AI insights
 
 - The user also tried artist search at `https://music-matcher.nerva-corporation.workers.dev/preferences` and received the same unavailable message.
 - The existing Edge Function CORS header used only `APP_ORIGIN` (currently the custom domain), explaining why the local frontend and legacy Workers hostname were blocked. This is an inference from the reported origins and the repository's configuration.
-- `catalog-search` now has an exact-origin allowlist for `APP_ORIGIN`, optional comma-separated `APP_ORIGINS`, the existing Workers URL, and the two documented local origins. No wildcard or origin reflection is used.
-- Added focused origin-policy coverage. The Edge Function still needs deployment to Supabase; the client should be retried on local and Workers URLs afterward.
+- `catalog-search` has an exact-origin allowlist for `APP_ORIGIN`, optional comma-separated `APP_ORIGINS`, the existing Workers URL, and the two documented local origins. No wildcard or origin reflection is used. The function was deployed to production with `supabase/functions/deno.json` as its import map.
+- Added focused origin-policy coverage. Read-only HTTP 204 preflights now return the matching allowed origin for the Workers URL, custom domain, and local app. Retry signed-in artist search on local and Workers URLs to verify the full request path.
 
 ## P1 local verification — November 30, 2026
 
@@ -149,5 +149,5 @@ Not done: multi-connection races, hosted timing for 100 preferences, AI insights
 - `npm run typecheck`, `npm run lint`, and `npm run build` passed. The build retains the existing Zod annotation and large-chunk warnings.
 - `npx playwright test --workers=4 --reporter=line`: 46 desktop/mobile browser tests passed, including catalog error/custom-entry behavior, saved comparison rendering, directory, sharing, recovery callback, and accessibility scans. These tests mock Supabase and do not prove hosted catalog search or production email behavior.
 - A read-only preflight to the deployed Supabase `catalog-search` function for the Workers origin returned `Access-Control-Allow-Origin: https://matchmymusic.app`, confirming the current deployed CORS mismatch.
-- P1 live follow-ups remain: deploy the Edge Function source, retry signed-in artist search on local and Workers frontends, verify recovery through the deployed frontend, reopen the saved result from both accounts and reload its URL, and complete directory-to-demo comparison.
+- P1 live follow-ups remain: retry signed-in artist search on local and Workers frontends, verify recovery through the deployed frontend, reopen the saved result from both accounts and reload its URL, and complete directory-to-demo comparison.
 

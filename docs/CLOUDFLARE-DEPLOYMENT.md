@@ -12,7 +12,13 @@ Supabase settings were applied through the authenticated CLI and verified:
 - Auth redirect allowlist: `https://matchmymusic.app/login` and `https://matchmymusic.app/reset-password`
 - Edge Function secret `APP_ORIGIN`: `https://matchmymusic.app` (no trailing slash)
 
-The catalog function source allows the configured `APP_ORIGIN`, the existing Workers URL (`https://music-matcher.nerva-corporation.workers.dev`), and the two documented local development origins (`http://127.0.0.1:5180` and `http://localhost:5180`). Set optional comma-separated `APP_ORIGINS` for any additional exact frontend origins; wildcards are not supported. Existing Auth redirects can remain for previously issued links. Users need to sign in again on the new hostname because browser session storage is origin-specific.
+The deployed catalog function allows the configured `APP_ORIGIN`, the existing Workers URL (`https://music-matcher.nerva-corporation.workers.dev`), and the two documented local development origins (`http://127.0.0.1:5180` and `http://localhost:5180`). Set optional comma-separated `APP_ORIGINS` for any additional exact frontend origins; wildcards are not supported. On November 30, 2026, read-only preflights returned HTTP 204 with the matching origin for the Workers URL, custom domain, and local app. Signed-in artist search still needs a user retry. Existing Auth redirects can remain for previously issued links. Users need to sign in again on the new hostname because browser session storage is origin-specific.
+
+Deploy `catalog-search` with the shared Deno import map so its `zod` and Supabase imports bundle correctly:
+
+```sh
+npx supabase functions deploy catalog-search --remote=<project-ref> --no-verify-jwt --import-map supabase/functions/deno.json --yes
+```
 
 The production CORS preflight now returns `Access-Control-Allow-Origin: https://matchmymusic.app`. A post-update configuration diff reports zero pending updates to declared Auth properties; other hosted settings, including confirmations and MFA, were preserved.
 
