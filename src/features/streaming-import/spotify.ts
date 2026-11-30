@@ -123,10 +123,14 @@ export async function fetchListening(options: {
   return toListening(await settleSources(sources))
 }
 
+/** Spotify's development mode only serves accounts the app owner adds by email. */
+export const BETA_SEATS = 5
+export const BETA_CONTACT = 'hello@billymitchell.dev'
+
 export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   CANCELLED: 'Spotify import was cancelled. Nothing was changed.',
   STATE_MISMATCH: 'This Spotify import link expired. Start the import again.',
-  NOT_ALLOWLISTED: 'Spotify import is in limited beta, and your Spotify account isn’t enabled yet.',
+  NOT_ALLOWLISTED: `Your Spotify account isn’t on the beta list yet. Email ${BETA_CONTACT} with your Spotify account’s email to be added (${BETA_SEATS} spots).`,
   PROVIDER_UNAVAILABLE: 'Spotify is unavailable right now. Try again or add music manually.',
   NO_DATA: 'Spotify doesn’t have enough listening history for this account yet.',
 }

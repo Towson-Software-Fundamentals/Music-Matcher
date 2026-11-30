@@ -304,9 +304,11 @@ test('imports from Spotify into the draft, marks existing items, and saves only 
   await page.getByLabel('Custom artist', { exact: true }).fill('Adele')
   await page.getByRole('button', { name: 'Add custom artist', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Import from Spotify (beta)' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Connect to SoundCloud (beta)' })).toBeDisabled()
   // Shown under each import button.
   await expect(page.getByText('Save or cancel your edits first.')).toHaveCount(2)
+  await expect(page.getByText('Spotify limits this beta to 5 approved accounts.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'hello@billymitchell.dev' })).toHaveAttribute('href', 'mailto:hello@billymitchell.dev?subject=Spotify%20import%20beta')
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page.getByText('Preferences saved')).toBeVisible()
 
@@ -360,7 +362,7 @@ test('Spotify cancel and not-allowlisted errors return to Preferences with a cle
   await mockBackend(page)
   await mockSpotify(page, { api: 403 })
   await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
-  await expect(page.getByText('Spotify import is in limited beta, and your Spotify account isn’t enabled yet.')).toBeVisible()
+  await expect(page.getByText('Your Spotify account isn’t on the beta list yet. Email hello@billymitchell.dev with your Spotify account’s email to be added (5 spots).')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Review your Spotify import' })).toHaveCount(0)
 })
 
@@ -415,7 +417,7 @@ async function mockSoundCloud(page: Page, options: { authorize?: 'ok' | 'denied'
   return seen
 }
 
-test('imports from SoundCloud through the token function, labelled Pro only', async ({ page }) => {
+test('imports from SoundCloud through the token function, labelled beta', async ({ page }) => {
   await mockBackend(page)
   const seen = await mockSoundCloud(page)
   await page.goto('/preferences')
@@ -424,7 +426,7 @@ test('imports from SoundCloud through the token function, labelled Pro only', as
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page.getByText('Preferences saved')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  await page.getByRole('button', { name: 'Connect to SoundCloud (beta)' }).click()
   const review = page.getByRole('region', { name: 'Review your SoundCloud import' })
   await expect(review).toBeVisible()
   await expect(page).toHaveURL(/\/preferences$/)
@@ -451,13 +453,13 @@ test('SoundCloud cancel and an expired code return to Preferences with a clear m
   await mockBackend(page)
   await mockSoundCloud(page, { authorize: 'denied' })
   await page.goto('/preferences')
-  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  await page.getByRole('button', { name: 'Connect to SoundCloud (beta)' }).click()
   await expect(page.getByText('SoundCloud import was cancelled. Nothing was changed.')).toBeVisible()
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await mockBackend(page)
   await mockSoundCloud(page, { exchange: 'expired' })
-  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  await page.getByRole('button', { name: 'Connect to SoundCloud (beta)' }).click()
   await expect(page.getByText('This SoundCloud import link expired. Start the import again.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Review your SoundCloud import' })).toHaveCount(0)
 })

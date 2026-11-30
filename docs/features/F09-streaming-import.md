@@ -141,14 +141,16 @@ Estimated effort: about 1–2 days in total. That's a rough figure; re-estimate 
 
 **Resilience fix (2026-11-29):** a live import failed once with "Spotify is unavailable" and worked on the next try. `fetchListening` now retries each request once on 429 (honouring `Retry-After`, capped at 5 s), 5xx, network failure or timeout; keeps earlier pages if a later page fails; and if one list still fails, imports the rest and names the missing lists in the review (`Listening.incomplete`). 403 still means not allowlisted, and it's only "unavailable" when nothing loads. Failures log the endpoint and status (never the token) to the console. The token exchange is not retried, because an authorization code can only be used once.
 
+**Beta notice (2026-11-30):** the Spotify button says the beta is limited to 5 approved accounts and links `hello@billymitchell.dev` (mailto) for requests; the not-allowlisted error says the same. To add someone, enter their name and **Spotify account email** under User Management in the Spotify developer dashboard. Constants: `BETA_SEATS` and `BETA_CONTACT` in [spotify.ts](../../src/features/streaming-import/spotify.ts).
+
 **Next (F09C):** register the Spotify app (owner needs Premium), add both redirect URIs, allowlist up to 5 accounts, set `VITE_SPOTIFY_CLIENT_ID` in `.env.local` and the Cloudflare build, then run the live check above.
 
 ## F09D: SoundCloud import (2026-11-29)
 
-**Why it needs a server piece.** SoundCloud's API treats every app as confidential: the code-for-token swap needs the client secret, and the secret must never be in browser code. Registering an app needs an Artist Pro subscription (the app owner only; per SoundCloud's docs, people who sign in don't need one). The button is still labelled "Connect to SoundCloud (Pro only)", as requested.
+**Why it needs a server piece.** SoundCloud's API treats every app as confidential: the code-for-token swap needs the client secret, and the secret must never be in browser code. Registering an app needs an Artist Pro subscription (the app owner only; per SoundCloud's docs, people who sign in don't need one). The button was first labelled "Pro only"; that was dropped because any SoundCloud account can connect. It reads "Connect to SoundCloud (beta)".
 
 **Flow.**
-1. "Connect to SoundCloud (Pro only)" on Preferences (shown only when `VITE_SOUNDCLOUD_CLIENT_ID` is set) starts OAuth 2.1 + PKCE at `secure.soundcloud.com/authorize`, with the one-time values in `sessionStorage`.
+1. "Connect to SoundCloud (beta)" on Preferences (shown only when `VITE_SOUNDCLOUD_CLIENT_ID` is set) starts OAuth 2.1 + PKCE at `secure.soundcloud.com/authorize`, with the one-time values in `sessionStorage`.
 2. `/import/soundcloud/callback` strips the code from the address bar and calls the **`soundcloud-token` Edge Function** with the code, verifier and redirect URI.
 3. The function requires a signed-in user, only accepts `<APP_ORIGIN>/import/soundcloud/callback` as the redirect, adds `SOUNDCLOUD_CLIENT_SECRET`, calls `secure.soundcloud.com/oauth/token`, and returns only the access token (`Cache-Control: no-store`; the refresh token is dropped; the code, secret and token are never logged; nothing is stored).
 4. The browser reads `api.soundcloud.com` with `Authorization: OAuth <token>` (memory only): followings, liked tracks (one page of 200 each; likes share a 500-requests-a-day budget per app) and recently played (up to 25). Same retry and partial-result rules as Spotify; 403 → "SoundCloud didn't allow access".

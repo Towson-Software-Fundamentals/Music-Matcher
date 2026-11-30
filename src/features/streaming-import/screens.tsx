@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loading } from '../../shared/ui'
 import type { PreferenceInput } from '../../shared/contracts'
-import { completeAuthorization, fetchListening, IMPORT_ERROR_MESSAGES, startAuthorization } from './spotify'
+import { BETA_CONTACT, BETA_SEATS, completeAuthorization, fetchListening, IMPORT_ERROR_MESSAGES, startAuthorization } from './spotify'
 import {
   completeSoundCloudAuthorization, fetchSoundCloudListening, SC_PKCE_STORAGE_KEY, SOUNDCLOUD_ERROR_MESSAGES, startSoundCloudAuthorization,
 } from './soundcloud'
@@ -34,8 +34,8 @@ export const importErrorMessage = (code: ImportError, provider: ImportProvider =
 
 type ButtonProps = { clientId: string; disabled: boolean; disabledReason?: string }
 
-function ImportButton({ provider, title, badge, label, description, disabled, disabledReason, start }: Omit<ButtonProps, 'clientId'> & {
-  provider: ImportProvider; title: string; badge: string; label: string; description: string; start: () => Promise<string>
+function ImportButton({ provider, title, badge, label, description, note, disabled, disabledReason, start }: Omit<ButtonProps, 'clientId'> & {
+  provider: ImportProvider; title: string; badge: string; label: string; description: string; note?: ReactNode; start: () => Promise<string>
 }) {
   const [starting, setStarting] = useState(false)
   async function go() {
@@ -45,6 +45,7 @@ function ImportButton({ provider, title, badge, label, description, disabled, di
   return <div className={`streaming-import ${provider}-import`}>
     <div className="section-title"><h2>{title}</h2><span className="count">{badge}</span></div>
     <p>{description}</p>
+    {note && <p className="import-note">{note}</p>}
     <button type="button" disabled={disabled || starting} onClick={() => void go()}>{starting ? `Opening ${PROVIDER_NAMES[provider]}…` : label}</button>
     {disabled && disabledReason && <small>{disabledReason}</small>}
   </div>
@@ -53,11 +54,12 @@ function ImportButton({ provider, title, badge, label, description, disabled, di
 export function SpotifyImportButton({ clientId, ...props }: ButtonProps) {
   return <ImportButton {...props} provider="spotify" title="Import from Spotify" badge="Beta" label="Import from Spotify (beta)"
     description="We read your top and followed artists, recent, liked and top songs from Spotify once. We don’t store your Spotify login or listening history. Only the items you choose are added, and only after you click Save."
+    note={<>Spotify limits this beta to {BETA_SEATS} approved accounts. To join, email <a href={`mailto:${BETA_CONTACT}?subject=${encodeURIComponent('Spotify import beta')}`}>{BETA_CONTACT}</a> with the email address on your Spotify account.</>}
     start={() => startAuthorization({ clientId, redirectUri: redirectUri('spotify'), storage: window.sessionStorage })} />
 }
 
 export function SoundCloudImportButton({ clientId, ...props }: ButtonProps) {
-  return <ImportButton {...props} provider="soundcloud" title="Connect to SoundCloud" badge="Pro only" label="Connect to SoundCloud (Pro only)"
+  return <ImportButton {...props} provider="soundcloud" title="Connect to SoundCloud" badge="Beta" label="Connect to SoundCloud (beta)"
     description="We read the accounts you follow, your liked tracks and recent plays from SoundCloud once. We don’t store your SoundCloud login or listening history. Only the items you choose are added, and only after you click Save."
     start={() => startSoundCloudAuthorization({ clientId, redirectUri: redirectUri('soundcloud'), storage: window.sessionStorage })} />
 }
