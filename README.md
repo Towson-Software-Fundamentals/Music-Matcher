@@ -93,8 +93,10 @@ Local confirmation and recovery messages are captured in the local email interfa
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
 supabase db push
-supabase functions deploy catalog-search --no-verify-jwt
+supabase functions deploy catalog-search --no-verify-jwt --import-map supabase/functions/deno.json
 ```
+
+The `--import-map` flag is required: the functions import `zod` and `@supabase/supabase-js` by bare name, and the hosted bundler only resolves them through `supabase/functions/deno.json`. Deploy `comparison-insight` and `soundcloud-token` the same way.
 
 Confirm the target before pushing. Migration versions match the already-deployed project's history. Do not reapply their SQL manually to that project.
 
@@ -102,7 +104,8 @@ The function uses built-in `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` runtime 
 
 | Variable | Purpose |
 | --- | --- |
-| `APP_ORIGIN` | Exact frontend origin permitted by CORS; defaults to `http://127.0.0.1:5180`. Set this to the public HTTPS origin before release. |
+| `APP_ORIGIN` | Production frontend origin permitted by CORS, without a trailing slash. The function also always allows the Workers URL and the local origins `http://127.0.0.1:5180` and `http://localhost:5180`. |
+| `APP_ORIGINS` | Optional comma-separated list of extra exact frontend origins. Wildcards are not supported. |
 | `MUSICBRAINZ_USER_AGENT` | Maintainer contact identifier; defaults to `PartyMusicMatcher/0.1 (+https://github.com/Towson-Software-Fundamentals/Music-Matcher)`. Override if the maintainer changes. |
 
 Set server secrets through the Supabase dashboard or CLI, never as frontend `VITE_` variables. A service key must never be copied into browser code or committed.
