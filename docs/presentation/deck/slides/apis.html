@@ -1,0 +1,15 @@
+<section id="apis" class="alt">
+<p class="eyebrow">06 · TECHNOLOGY · APIS</p>
+<h2>The APIs behind the data and AI features</h2>
+<table>
+<tr><th style="width:22%">Feature</th><th style="width:33%">API or service</th><th style="width:45%">What it does</th></tr>
+<tr><td>Accounts</td><td>Supabase Auth + Resend</td><td>Sign-up, email confirmation, password reset</td></tr>
+<tr><td>Database</td><td>Supabase PostgreSQL</td><td>Profiles, preferences and saved results</td></tr>
+<tr><td>Match score</td><td>SQL function in Postgres</td><td>Overlap of shared artists, genres and songs</td></tr>
+<tr><td>Music catalog</td><td>MusicBrainz API</td><td>Artist and song search, with a 24-hour cache</td></tr>
+<tr><td>AI insights</td><td>DeepSeek chat API</td><td>Summary and up to five recommendations</td></tr>
+<tr><td>Import</td><td>Spotify and SoundCloud APIs</td><td>Top artists and tracks, through OAuth sign-in</td></tr>
+</table>
+<p class="pg"></p>
+<aside>Billy —about 2 minutes. Be precise about AI vs. scoring: the match score is a deterministic calculation in the database (the share of items both people have, weighted equally across artists, genres and songs). The AI layer is DeepSeek, a large language model, called only after a comparison is saved. It reads the saved snapshot and returns JSON with an explanation and recommendations. It never changes the score. It costs about $0.0015 per insight, and there are per-user and global daily limits.</aside>
+</section>

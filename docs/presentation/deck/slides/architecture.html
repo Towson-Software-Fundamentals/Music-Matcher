@@ -1,0 +1,26 @@
+<section id="architecture">
+<p class="eyebrow">05 · TECHNOLOGY · ARCHITECTURE</p>
+<h2>How the pieces fit together</h2>
+<div class="arch">
+<div class="node" style="--i:0">
+<p class="label">BROWSER</p>
+<h3>React app</h3>
+<ul><li>Hosted on Cloudflare</li><li>Phone or laptop</li><li>Signs in with Supabase Auth</li></ul>
+</div>
+<x-shape kind="arrow-right" class="arrow" style="--i:1"></x-shape>
+<div class="node mid" style="--i:2">
+<p class="label">SUPABASE BACKEND</p>
+<h3>Auth + PostgreSQL</h3>
+<ul><li>Row-level security</li><li>SQL functions score matches</li><li>3 Edge Functions call outside APIs</li></ul>
+</div>
+<x-shape kind="arrow-right" class="arrow" style="--i:3"></x-shape>
+<div class="node" style="--i:4">
+<p class="label">OUTSIDE SERVICES</p>
+<h3>Music, AI, email</h3>
+<ul><li>MusicBrainz catalog</li><li>DeepSeek AI</li><li>Spotify, SoundCloud, Resend</li></ul>
+</div>
+</div>
+<p class="archnote">Secret API keys live only on the server. The browser never sees them.</p>
+<p class="pg"></p>
+<aside>Kamryn —about 2 minutes. Walk left to right. The browser only talks to Supabase. Supabase stores everything in PostgreSQL, and row-level security means each user can only read their own data or comparisons they took part in. The three Edge Functions (catalog-search, comparison-insight, soundcloud-token) are small server functions that hold the API keys and call MusicBrainz, DeepSeek and SoundCloud on the user’s behalf.</aside>
+</section>

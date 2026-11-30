@@ -1,0 +1,14 @@
+<section id="adapt">
+<p class="eyebrow">07 · TECHNOLOGY · ADAPTABILITY</p>
+<h2>Can it adapt to the market? Mostly, yes</h2>
+<div class="cards">
+<div class="card" style="--i:0"><x-icon name="Settings"></x-icon><h3>Swap the AI model</h3><p>The AI adapter speaks the OpenAI-style API, so another provider is a config change.</p></div>
+<div class="card" style="--i:1"><x-icon name="Link"></x-icon><h3>Add music sources</h3><p>Each import is its own module. SoundCloud was added next to Spotify.</p></div>
+<div class="card" style="--i:2"><x-icon name="Cloud"></x-icon><h3>Scale without servers</h3><p>Supabase and Cloudflare are managed services that grow with usage.</p></div>
+</div>
+<div class="limits">
+<p><b class="warn">Where we’re exposed:</b> Spotify limits beta apps to 5 testers, MusicBrainz is free only for non-commercial use, and text matching misses aliases.</p>
+</div>
+<p class="pg"></p>
+<aside>Billy —about 2 minutes. This answers the rubric question directly. Strengths: features are separate modules, outside APIs sit behind Edge Functions, and the AI provider is set by two settings (AI_BASE_URL and AI_MODEL). If a cheaper or better model appears, we change config, not code. Be honest about the weak spots: we depend on other companies’ API terms. Spotify’s development mode allows only 5 approved users, and commercial use of MusicBrainz data would need a license.</aside>
+</section>
