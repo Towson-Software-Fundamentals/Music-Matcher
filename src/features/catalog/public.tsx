@@ -6,8 +6,8 @@ import type { CatalogItem, PreferenceType } from '../../shared/contracts'
 import { Feedback } from '../../shared/ui'
 export { getGenres, searchCatalog } from './api'
 
-export function CatalogPicker({ type, onSelect }: { type: PreferenceType; onSelect: (item: CatalogItem) => void }) {
-  const [query, setQuery] = useState('')
+export function CatalogPicker({ type, initialQuery = '', onSelect }: { type: PreferenceType; initialQuery?: string; onSelect: (item: CatalogItem) => void }) {
+  const [query, setQuery] = useState(initialQuery)
   const [items, setItems] = useState<CatalogItem[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)

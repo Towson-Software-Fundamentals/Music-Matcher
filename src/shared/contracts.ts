@@ -5,10 +5,12 @@ export type PreferenceType = z.infer<typeof kindSchema>
 export const errorSchema = z.object({
   code: z.enum(['UNAUTHENTICATED', 'FORBIDDEN', 'VALIDATION_FAILED', 'PROFILE_NOT_READY',
     'PROFILE_UNAVAILABLE', 'HANDLE_TAKEN', 'SAME_PROFILE', 'INSUFFICIENT_PREFERENCES',
-    'STALE_WRITE', 'NOT_FOUND', 'RATE_LIMITED', 'CATALOG_UNAVAILABLE', 'NETWORK_ERROR', 'INTERNAL_ERROR']),
+    'STALE_WRITE', 'NOT_FOUND', 'RATE_LIMITED', 'CATALOG_UNAVAILABLE', 'NETWORK_ERROR', 'INTERNAL_ERROR',
+    'AI_CONSENT_REQUIRED', 'AI_UNAVAILABLE']),
   message: z.string(),
   issues: z.array(z.object({ path: z.string(), code: z.string(), message: z.string() })).optional(),
   retryAfterSeconds: z.number().optional(),
+  consent: z.object({ you: z.boolean(), them: z.boolean() }).optional(),
 })
 export type ApiError = z.infer<typeof errorSchema>
 export type ApiResult<T> = { data: T; error: null } | { data: null; error: ApiError }
@@ -26,6 +28,8 @@ export type CatalogItem = z.infer<typeof catalogSchema>
 export const profileSchema = z.object({
   id: z.uuid(), displayName: z.string(), handle: z.string(),
   comparisonEnabled: z.boolean(), revision: z.number().int(),
+  // F08: present once the AI migration is applied; absent means AI isn't set up on this backend.
+  aiEnabled: z.boolean().optional(),
 })
 export type OwnProfile = z.infer<typeof profileSchema>
 export const targetSchema = profileSchema.pick({ id: true, displayName: true, handle: true })
@@ -88,3 +92,20 @@ export const directoryEntrySchema = z.object({
 }).strict()
 export type DirectoryEntry = z.infer<typeof directoryEntrySchema>
 export const directoryPageSchema = z.object({ items: z.array(directoryEntrySchema), nextCursor: directoryCursorSchema.nullable() })
+
+// F08 AI comparison insights. Content is validated server-side; the client re-checks the shape and limits.
+export const insightKindSchema = z.enum(['explanation', 'recommendations'])
+export type InsightKind = z.infer<typeof insightKindSchema>
+export const explanationSchema = z.object({ summary: z.string().min(1).max(600), highlights: z.array(z.string().max(120)).max(4) })
+export const recommendationSchema = z.object({ type: kindSchema, name: z.string().min(1).max(120), reason: z.string().max(200) })
+export type Recommendation = z.infer<typeof recommendationSchema>
+const insightBase = { matchId: z.uuid(), promptVersion: z.string(), model: z.string(), createdAt: z.iso.datetime({ offset: true }) }
+export const insightSchema = z.discriminatedUnion('kind', [
+  z.object({ ...insightBase, kind: z.literal('explanation'), content: explanationSchema }),
+  z.object({ ...insightBase, kind: z.literal('recommendations'), content: z.object({ items: z.array(recommendationSchema).min(1).max(5) }) }),
+])
+export type ComparisonInsight = z.infer<typeof insightSchema>
+export const consentSchema = z.object({ you: z.boolean(), them: z.boolean() })
+export type AiConsent = z.infer<typeof consentSchema>
+export const insightStateSchema = z.object({ insight: insightSchema.nullable(), consent: consentSchema })
+export type InsightState = z.infer<typeof insightStateSchema>

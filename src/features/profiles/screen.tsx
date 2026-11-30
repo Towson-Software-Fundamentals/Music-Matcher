@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Feedback, PageHeading } from '../../shared/ui'
 import { ensureMyProfile, updateMyProfile } from './api'
 import { useProfile } from './public'
+import { AiSettings } from '../insights/public'
 
 export function Settings() {
   const { profile, setProfile, reload } = useProfile()
@@ -31,5 +32,6 @@ export function Settings() {
       <div className="consent"><label className="checkbox"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />Allow comparisons with my profile</label><p>Your display name and handle are visible to signed-in users in the profile directory. Comparisons are on by default; anyone signed in can compare with you, and results show shared and unique preferences to both participants. Turn this off to block new comparisons. Existing participant-only results remain available.</p></div>
       <div className="actions"><button className="primary" disabled={busy}>{busy ? 'Saving…' : profile ? 'Save profile' : 'Create my profile'}</button>{profile && <button type="button" disabled={busy} onClick={() => void reload()}>Reload stored settings</button>}</div>
     </form>
+    {profile && <AiSettings key={profile.id} profile={profile} onSaved={setProfile} />}
   </div>
 }

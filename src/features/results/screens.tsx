@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { getComparison, listMyComparisons } from './api'
 import { useProfile } from '../profiles/public'
 import { getMyPreferences } from '../preferences/public'
+import { AiInsightsPanel } from '../insights/public'
 import { type ComparisonSnapshot, type HistoryCursor, historySchema } from '../../shared/contracts'
 import { Feedback, Loading, PageHeading } from '../../shared/ui'
 
@@ -82,6 +83,7 @@ export function ResultScreen() {
     <section className="result-hero panel"><div className="score-ring"><strong>{(result.score * 100).toFixed(1)}<span>%</span></strong><small>EXACT OVERLAP</small></div><div><span className="eyebrow">THE MUSIC BETWEEN YOU</span><h2>{result.intersectionCount ? 'You’ve got something in common.' : 'Different sounds. New discoveries.'}</h2><p>{result.intersectionCount} shared {result.intersectionCount === 1 ? 'favorite' : 'favorites'} across {result.unionCount} unique preferences.</p><p className="muted">Saved {new Date(result.createdAt).toLocaleString()}. This is a historical snapshot, not a relationship prediction.</p></div></section>
     <section className="panel"><div className="section-title"><h2>On both your playlists</h2><span className="count">{result.shared.length} shared</span></div><div className="chips">{result.shared.map(item => <span className="chip shared" key={`${item.type}:${item.normalizedValue}`}><span>{isA ? item.displayValueA : item.displayValueB}<small>{item.type}</small></span></span>)}</div>{!result.shared.length && <p className="muted">No exact matches this time. Compare spellings or explore each other’s favorites.</p>}</section>
     <div className="two-columns">{[{ name: 'Only in your rotation', items: onlyMe }, { name: `Only in ${them.displayName}’s rotation`, items: onlyThem }].map(group => <section className="panel" key={group.name}><h2>{group.name}</h2><div className="chips">{group.items.map(item => <span className="chip" key={`${item.type}:${item.normalizedValue}`}><span>{item.displayValue}<small>{item.type}</small></span></span>)}</div>{!group.items.length && <p className="muted">Every favorite here is shared.</p>}</section>)}</div>
+    <AiInsightsPanel key={result.id} matchId={result.id} otherName={them.displayName} />
     <div className="result-footer"><small>Algorithm: {result.algorithmVersion}. Equal-weight text matching; aliases and spelling variants are not resolved.</small><Link className="button" to="/compare">Compare again <ArrowRight size={16} /></Link></div>
   </>
 }

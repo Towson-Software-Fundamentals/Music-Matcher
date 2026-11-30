@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Disc3, Guitar, Mic2, Plus, X } from 'lucide-react'
 import { CatalogPicker } from '../catalog/public'
+import type { SuggestionState } from '../insights/public'
 import { ImportReview, SpotifyImportButton, importErrorMessage, readImportState, spotifyClientId, type Listening } from '../streaming-import/public'
 import { getMyPreferences, saveMyPreferences } from './api'
 import { type CatalogItem, type PreferenceInput, type PreferenceSet, type PreferenceType, validatePreferences } from '../../shared/contracts'
@@ -24,14 +25,16 @@ export function Preferences() {
   const navigate = useNavigate()
   // A Spotify import arrives once through router state from the callback route (F09B).
   const [incoming] = useState(() => readImportState(location.state))
+  // An AI suggestion's "Add" arrives through router state: open that tab with the search and custom field prefilled.
+  const [suggestion] = useState(() => (location.state as Partial<SuggestionState> | null)?.suggestion ?? null)
   const [review, setReview] = useState<Listening | null>(incoming && 'listening' in incoming ? incoming.listening : null)
   const spotifyId = spotifyClientId()
   const [saved, setSaved] = useState<PreferenceSet | null>(null)
   const [draft, setDraft] = useState<Draft[]>([])
-  const [type, setType] = useState<PreferenceType>('artist')
-  const [custom, setCustom] = useState('')
+  const [type, setType] = useState<PreferenceType>(suggestion?.type ?? 'artist')
+  const [custom, setCustom] = useState(suggestion?.name ?? '')
   const [error, setError] = useState(incoming && 'error' in incoming ? importErrorMessage(incoming.error) : '')
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(suggestion ? `AI suggested “${suggestion.name}”. Pick a catalog match or add it as a custom ${suggestion.type}, then Save.` : '')
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const dirty = saved !== null && JSON.stringify(draft) !== JSON.stringify(drafts(saved))
@@ -45,8 +48,8 @@ export function Preferences() {
   }
   useEffect(() => {
     // Drop the import from history so a reload or Back doesn't show it again.
-    if (incoming) navigate('/preferences', { replace: true, state: null })
-  }, [incoming, navigate])
+    if (incoming || suggestion) navigate('/preferences', { replace: true, state: null })
+  }, [incoming, suggestion, navigate])
   useEffect(() => {
     let active = true
     void getMyPreferences().then(result => {
@@ -103,7 +106,7 @@ export function Preferences() {
       onAdd={addImported} onCancel={() => { setReview(null); setMessage('Spotify import cancelled. Nothing was added.') }} />}
     <div className="editor-grid"><div><section className="panel">
       <div className="tabs" role="group" aria-label="Preference category">{kinds.map(({ type: kind, label, icon: Icon }) => <button key={kind} aria-pressed={kind === type} className={kind === type ? 'active' : ''} onClick={() => { setType(kind); setCustom('') }}><Icon size={17} />{label}</button>)}</div>
-      <CatalogPicker key={type} type={type} onSelect={addCatalog} />
+      <CatalogPicker key={type} type={type} initialQuery={suggestion?.type === type ? suggestion.name : ''} onSelect={addCatalog} />
       <div className="divider"><span>OR GO OFF THE RECORD</span></div>
       <form className="stack" onSubmit={event => { event.preventDefault(); add({ type, source: 'custom', displayValue: custom }, custom.trim()) }}>
         <label>Custom {type}<input required maxLength={200} value={custom} onChange={e => setCustom(e.target.value)} placeholder={type === 'artist' ? 'Your favorite hidden gem…' : `Enter a ${type}…`} /></label>

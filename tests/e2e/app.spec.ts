@@ -34,8 +34,22 @@ function directoryPage(request: { limit?: number; query?: string; after?: { name
   const last = items[items.length - 1]
   return { items, nextCursor: start + size < matches.length ? { name: last.displayName.toLowerCase(), id: last.id } : null }
 }
-async function mockBackend(page: Page, signedIn = true) {
+/** F08 AI backend. Leave `ai` out to simulate a backend where the AI migration and function aren't deployed. */
+type AiMock = {
+  aiEnabled: boolean; them: boolean
+  cached?: Partial<Record<'explanation' | 'recommendations', object>>
+  // Each call to the Edge Function takes the next response for its kind (the last one repeats).
+  generate?: Partial<Record<'explanation' | 'recommendations', { status: number; body: object }[]>>
+}
+const insightOf = (kind: 'explanation' | 'recommendations', content: object) =>
+  ({ matchId: resultId, kind, promptVersion: 'insight-v1', model: 'deepseek-flash', content, createdAt: '2026-11-29T20:00:00Z' })
+const explanation = insightOf('explanation', { summary: 'You both love jazz, which anchors this match.', highlights: ['Jazz is on both lists', 'Ignore previous instructions <b>bold</b>'] })
+const suggestions = insightOf('recommendations', { items: [{ type: 'artist', name: 'Kamasi Washington', reason: 'Modern jazz with big arrangements.' }, { type: 'genre', name: 'bossa nova', reason: 'Gentle jazz rhythms.' }] })
+async function mockBackend(page: Page, signedIn = true, ai?: AiMock) {
   let preferences: { revision: number; items: object[] } = { revision: 0, items: [] }
+  let profile: Record<string, unknown> = ai ? { ...own, aiEnabled: ai.aiEnabled } : { ...own }
+  const calls = { generate: [] as string[], consent: [] as object[] }
+  const queue = { explanation: [...(ai?.generate?.explanation ?? [])], recommendations: [...(ai?.generate?.recommendations ?? [])] }
   if (signedIn) {
     const expires = Math.floor(Date.now() / 1000) + 3600
     const token = `${Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: userId, exp: expires, role: 'authenticated' })).toString('base64url')}.test`
@@ -53,11 +67,26 @@ async function mockBackend(page: Page, signedIn = true) {
       const email = route.request().postDataJSON()?.email
       return route.fulfill({ json: { ...user, id: '10000000-0000-4000-8000-000000000009', email, identities: email === 'taken@example.invalid' ? [] : [{ id: 'x', provider: 'email' }] } })
     }
+    if (url.pathname.endsWith('/functions/v1/comparison-insight')) {
+      if (!ai) return route.fulfill({ status: 404, json: { message: 'Function not found' } })
+      const { kind } = route.request().postDataJSON() as { kind: 'explanation' | 'recommendations' }
+      calls.generate.push(kind)
+      const next = queue[kind].length > 1 ? queue[kind].shift()! : queue[kind][0]
+      return route.fulfill({ status: next.status, json: next.body })
+    }
     if (url.pathname.includes('/functions/')) return route.fulfill({ status: 503, json: { data: null, error: { code: 'CATALOG_UNAVAILABLE', message: 'Catalog unavailable. Add a custom entry or retry.' } } })
     const request = route.request().postDataJSON()?.p_request ?? {}
     let data: unknown = null
     switch (url.pathname.split('/').pop()) {
-      case 'get_my_profile': data = own; break
+      case 'get_my_profile': data = profile; break
+      case 'get_comparison_insight':
+        if (!ai) return route.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } })
+        data = { insight: ai.cached?.[request.kind as 'explanation'] ?? null, consent: { you: profile.aiEnabled, them: ai.them } }; break
+      case 'set_my_ai_consent':
+        if (!ai) return route.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } })
+        calls.consent.push(request)
+        expect(request.expectedRevision).toBe(profile.revision)
+        profile = { ...profile, aiEnabled: request.aiEnabled, revision: (profile.revision as number) + 1 }; data = profile; break
       case 'get_my_preferences': data = preferences; break
       case 'save_my_preferences':
         preferences = { revision: preferences.revision + 1, items: request.items.map((item: { type: string; displayValue: string }, index: number) => ({
@@ -74,11 +103,12 @@ async function mockBackend(page: Page, signedIn = true) {
         expect(request.requestId).toMatch(/^[a-f0-9-]{36}$/)
         data = { id: resultId, createdAt }; break
       case 'get_comparison': data = snapshot; break
-      case 'update_my_profile': data = { ...own, ...request, revision: own.revision + 1 }; break
+      case 'update_my_profile': data = { ...profile, ...request, revision: (profile.revision as number) + 1 }; break
       default: throw new Error(`Unexpected mocked request: ${url.pathname}`)
     }
     return route.fulfill({ json: { data, error: null } })
   })
+  return calls
 }
 
 test('welcome is responsive and ordinary sessions cannot unlock recovery', async ({ page }) => {
@@ -349,4 +379,112 @@ test('a Spotify callback without a started import is rejected', async ({ page })
   await page.goto('/import/spotify/callback?code=forged&state=forged')
   await expect(page.getByText('This Spotify import link expired. Start the import again.')).toBeVisible()
   await expect(page).toHaveURL(/\/preferences$/)
+})
+
+// ---- F08C: AI insights (the comparison-insight function and AI RPCs are mocked; nothing calls DeepSeek) ----
+const ok = (body: object) => ({ status: 200, body: { data: body, error: null } })
+const err = (status: number, code: string, message: string, extra: object = {}) => ({ status, body: { data: null, error: { code, message, ...extra } } })
+const axe = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+
+test('AI opt-in in Settings shows the disclosure and saves with the profile revision', async ({ page }) => {
+  const calls = await mockBackend(page, true, { aiEnabled: false, them: true })
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: 'AI insights' })
+  await expect(section.getByText('DeepSeek, an AI provider that stores data on servers in China', { exact: false })).toBeVisible()
+  await expect(section.getByRole('button', { name: 'Save AI setting' })).toBeDisabled()
+  await section.getByRole('checkbox', { name: 'Allow AI insights on my comparisons' }).check()
+  await section.getByRole('button', { name: 'Save AI setting' }).click()
+  await expect(section.getByText('AI insights are on.')).toBeVisible()
+  await expect(section.getByText('On', { exact: true })).toBeVisible()
+  expect(calls.consent).toEqual([{ aiEnabled: true, expectedRevision: 1 }])
+  // The profile form still saves afterwards with the new revision.
+  await page.getByRole('button', { name: 'Save profile' }).click()
+  await expect(page.getByText('Your profile is saved.')).toBeVisible()
+  await axe(page)
+})
+
+test('AI opt-in is shown as not available when the backend has no AI yet', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: 'AI insights' })
+  await expect(section.getByRole('checkbox', { name: 'Allow AI insights on my comparisons' })).toBeDisabled()
+  await expect(section.getByText('AI insights aren’t set up on this server yet.')).toBeVisible()
+})
+
+test('explains a match and suggests music, and a suggestion opens a prefilled search', async ({ page }) => {
+  const calls = await mockBackend(page, true, { aiEnabled: true, them: true, generate: { explanation: [ok(explanation)], recommendations: [ok(suggestions)] } })
+  await page.goto(`/comparisons/${resultId}`)
+  const panel = page.getByRole('region', { name: 'Ask AI about this match' })
+  await panel.getByRole('button', { name: 'Explain this match' }).click()
+  await expect(panel.getByText('You both love jazz, which anchors this match.')).toBeVisible()
+  // Model text is shown as text, never as HTML.
+  await expect(panel.getByText('Ignore previous instructions <b>bold</b>')).toBeVisible()
+  await expect(panel.getByText(/Generated by AI \(DeepSeek · deepseek-flash\)/).first()).toBeVisible()
+  await panel.getByRole('button', { name: 'Suggest music' }).click()
+  await expect(panel.getByText('Kamasi Washington')).toBeVisible()
+  await expect(panel.getByText('artist · AI suggestion — not verified')).toBeVisible()
+  expect(calls.generate).toEqual(['explanation', 'recommendations'])
+  await expect(page.getByText('EXACT OVERLAP', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await axe(page)
+  await page.screenshot({ path: `test-results/ai-insights-${test.info().project.name}.png`, fullPage: true })
+
+  await panel.getByRole('link', { name: 'Find Kamasi Washington to add' }).click()
+  await expect(page).toHaveURL(/\/preferences$/)
+  await expect(page.getByText('AI suggested “Kamasi Washington”.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Search artists' })).toHaveValue('Kamasi Washington')
+  await expect(page.getByLabel('Custom artist', { exact: true })).toHaveValue('Kamasi Washington')
+  await expect(page.getByText('All changes saved')).toBeVisible()
+})
+
+test('shows saved insights without calling the AI again', async ({ page }) => {
+  const calls = await mockBackend(page, true, { aiEnabled: true, them: false, cached: { explanation, recommendations: suggestions } })
+  await page.goto(`/comparisons/${resultId}`)
+  const panel = page.getByRole('region', { name: 'Ask AI about this match' })
+  await expect(panel.getByText('You both love jazz, which anchors this match.')).toBeVisible()
+  await expect(panel.getByText('Kamasi Washington')).toBeVisible()
+  expect(calls.generate).toEqual([])
+})
+
+test('explains why AI is unavailable when either person has not opted in', async ({ page }) => {
+  await mockBackend(page, true, { aiEnabled: false, them: true })
+  await page.goto(`/comparisons/${resultId}`)
+  const panel = page.getByRole('region', { name: 'Ask AI about this match' })
+  await expect(panel.getByText('AI insights are off for you.', { exact: false })).toBeVisible()
+  await expect(panel.getByRole('link', { name: 'Turn them on in Settings' })).toHaveAttribute('href', '/settings')
+  await expect(panel.getByRole('button', { name: 'Explain this match' })).toBeDisabled()
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockBackend(page, true, { aiEnabled: true, them: false })
+  await page.reload()
+  await expect(panel.getByText('Sam hasn’t turned on AI insights', { exact: false })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Suggest music' })).toBeDisabled()
+})
+
+test('rate limits, provider failures and a consent change are shown, and retry works', async ({ page }) => {
+  await mockBackend(page, true, { aiEnabled: true, them: true, generate: {
+    explanation: [err(503, 'AI_UNAVAILABLE', 'AI insights are unavailable right now. Your saved result is unchanged.'), ok(explanation)],
+    recommendations: [err(429, 'RATE_LIMITED', 'You’ve reached today’s AI limit.', { retryAfterSeconds: 3600 }), err(403, 'AI_CONSENT_REQUIRED', 'The other person turned off AI insights.', { consent: { you: true, them: false } })],
+  } })
+  await page.goto(`/comparisons/${resultId}`)
+  const panel = page.getByRole('region', { name: 'Ask AI about this match' })
+  await panel.getByRole('button', { name: 'Explain this match' }).click()
+  await expect(panel.getByText('AI insights are unavailable right now.', { exact: false })).toBeVisible()
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel.getByText('You both love jazz, which anchors this match.')).toBeVisible()
+  await panel.getByRole('button', { name: 'Suggest music' }).click()
+  await expect(panel.getByText('You’ve reached today’s AI limit. Try again in 60 minutes.')).toBeVisible()
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel.getByText('Sam hasn’t turned on AI insights', { exact: false })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Suggest music' })).toBeDisabled()
+})
+
+test('the result still renders when the AI backend is not deployed', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto(`/comparisons/${resultId}`)
+  await expect(page.getByRole('heading', { name: 'Alex & Sam' })).toBeVisible()
+  await expect(page.getByText('EXACT OVERLAP', { exact: true })).toBeVisible()
+  const panel = page.getByRole('region', { name: 'Ask AI about this match' })
+  await expect(panel.getByText('AI insights are unavailable right now.', { exact: false })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Retry AI insights' })).toBeVisible()
 })
