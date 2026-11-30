@@ -8,10 +8,13 @@ Target: **22 minutes**, leaving 3 minutes of buffer under the 25-minute limit.
 
 | Slides / demo | Topic | Presenter |
 | --- | --- | --- |
-| Slides 1–3 | Goal, audience, web platform | Oseje Ehi-Douglas |
-| Slide 4 | Main use cases | Yukta Malla |
-| Slides 5–6 | Front end and architecture | Kamryn Johnson |
-| Slides 7–9 | APIs, adaptability, quality and privacy | Billy Mitchell |
+| Slide 1 | Cover and team introduction | Oseje Ehi-Douglas |
+| Slide 2 | The goal | Kamryn Johnson |
+| Slide 3 | Audience and web platform | Yukta Malla |
+| Slide 4 | Main use cases | Kamryn Johnson |
+| Slides 5–6 | Front end and architecture | Oseje Ehi-Douglas |
+| Slides 7–8 | APIs and adaptability | Billy Mitchell |
+| Slide 9 | Quality and privacy | Yukta Malla |
 | Slide 10 + live demo | All six demo steps | Billy Mitchell |
 
 ## Timing

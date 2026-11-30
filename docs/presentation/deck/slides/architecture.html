@@ -1,5 +1,5 @@
 <section id="architecture">
-<p class="eyebrow">05 · TECHNOLOGY · ARCHITECTURE</p>
+<p class="eyebrow">06 · TECHNOLOGY · ARCHITECTURE</p>
 <h2>How the pieces fit together</h2>
 <div class="arch">
 <div class="node" style="--i:0">
@@ -22,5 +22,11 @@
 </div>
 <p class="archnote">Secret API keys live only on the server. The browser never sees them.</p>
 <p class="pg"></p>
-<aside>Kamryn —about 2 minutes. Walk left to right. The browser only talks to Supabase. Supabase stores everything in PostgreSQL, and row-level security means each user can only read their own data or comparisons they took part in. The three Edge Functions (catalog-search, comparison-insight, soundcloud-token) are small server functions that hold the API keys and call MusicBrainz, DeepSeek and SoundCloud on the user’s behalf.</aside>
+<aside>Oseje — about 2 minutes
+• Walk left to right
+• The browser only talks to Supabase
+• Supabase stores everything in PostgreSQL
+• Row-level security: users can only read their own data, or comparisons they took part in
+• Three Edge Functions (catalog-search, comparison-insight, soundcloud-token) hold the API keys
+• They call MusicBrainz, DeepSeek and SoundCloud on the user’s behalf</aside>
 </section>
