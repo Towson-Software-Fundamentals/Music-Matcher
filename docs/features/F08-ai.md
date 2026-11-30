@@ -224,4 +224,4 @@ Recommended order: `F08A → F08B → F08C → F08D`. F08A–C can run alongside
   About $0.0006 for both (about $0.0011 at peak prices). Costs are computed from the token counts and the list prices above; confirm against the DeepSeek usage dashboard. Usage counters show 2 requests; nothing left in progress.
 - Reloading the result showed both insights from `get_comparison_insight` with no new function call (cached, no quota). `anon` gets permission denied on `comparison_insights`; a signed-in non-participant sees 0 rows and gets `NOT_FOUND` from `get_comparison_insight`.
 - T18 (AI insight live check) passed.
-- Follow-up idea: the AI text says "Person A" and "Person B" because names are never sent; the panel could swap those for the two display names on screen (the gateway already knows which one the requester is).
+- Names on screen (2026-11-30): the AI still only sees "Person A" and "Person B" (the result's first and second participant). The results panel swaps those for the two display names in the summary, highlights and suggestion reasons (`withNames` in `panel.tsx`), so saved insights show names too without a new AI call.
