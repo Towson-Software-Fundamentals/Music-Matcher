@@ -12,7 +12,7 @@ Default-on comparison sharing is implemented for new profiles, with signup discl
 - Free Supabase project `cilswqtuswmuktzhifsn` created with user approval; migrations and authenticated catalog function deployed.
 - Typecheck, lint, unit/database tests, and desktop/mobile browser tests pass. Browser tests mock service responses and do not prove hosted email authentication.
 - Live hosted SQL smoke passed; anonymous access was rejected; catalog CORS preflight passed.
-- Supabase Auth URLs and Resend SMTP are configured; the sending domain is verified and a real recovery email was delivered. The recovery-callback fix and default-on sharing update are deployed to the Cloudflare Worker; the signup disclosure is browser-verified. Production recovery remains unverified. Deep-link reloads, signed-in MusicBrainz search, and the live two-account journey remain open.
+- Supabase Auth URLs and Resend SMTP are configured; the sending domain is verified and a real recovery email was delivered. The user reports password recovery succeeded through the local frontend connected to hosted Supabase. The recovery-callback fix and default-on sharing update are deployed to the Cloudflare Worker; the signup disclosure is browser-verified. Production recovery remains unverified. The user reports a successful two-account genre comparison; artist catalog search failed on both local and Workers frontends, and an exact-origin CORS fix is prepared but not deployed.
 - November 29: directory implemented (59 unit/SQL and 18 browser tests pass); hosted deep links, anonymous rejection, and clean setup verified; full MusicBrainz genre list and 12 demo personas are live. See the [F07 November 29 handoff](./features/F07-release.md).
 - **Checkpoint D is blocked, not complete.** Checkpoints A/B have SQL and mocked-browser evidence, not a fully authenticated live two-account demonstration. Checkpoint C still needs that live integration evidence.
 
@@ -144,5 +144,5 @@ Re-estimate after Checkpoint A using actual packet duration and blockers. Assign
 
 ## Next action
 
-1. Signed in on the live site: retest password reset, run the two-account comparison/history journey (production has 0 saved comparisons), and click through the directory to a demo persona.
+1. Complete F07 acceptance: retest password reset through the deployed frontend; deploy and retry artist search; confirm both accounts can reopen the genre comparison and reload its URL; click through the directory to a demo persona. Then record remaining hosted timing and concurrency evidence.
 Deep links, anonymous rejection, and clean setup (without local Supabase) are verified. Do not provision remote resources or alter production schemas merely because they appear on this roadmap.

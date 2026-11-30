@@ -12,7 +12,7 @@ Supabase settings were applied through the authenticated CLI and verified:
 - Auth redirect allowlist: `https://matchmymusic.app/login` and `https://matchmymusic.app/reset-password`
 - Edge Function secret `APP_ORIGIN`: `https://matchmymusic.app` (no trailing slash)
 
-The single-origin catalog policy will then serve the custom-domain frontend instead of the old Worker frontend. Existing Auth redirects can remain for previously issued links. Users need to sign in again on the new hostname because browser session storage is origin-specific.
+The catalog function source allows the configured `APP_ORIGIN`, the existing Workers URL (`https://music-matcher.nerva-corporation.workers.dev`), and the two documented local development origins (`http://127.0.0.1:5180` and `http://localhost:5180`). Set optional comma-separated `APP_ORIGINS` for any additional exact frontend origins; wildcards are not supported. Existing Auth redirects can remain for previously issued links. Users need to sign in again on the new hostname because browser session storage is origin-specific.
 
 The production CORS preflight now returns `Access-Control-Allow-Origin: https://matchmymusic.app`. A post-update configuration diff reports zero pending updates to declared Auth properties; other hosted settings, including confirmations and MFA, were preserved.
 
@@ -94,10 +94,10 @@ After Cloudflare reports the actual URL:
 1. In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/cilswqtuswmuktzhifsn/auth/url-configuration), set Site URL to that HTTPS origin.
 2. Add exact redirect URLs `<origin>/login` and `<origin>/reset-password`.
 3. Keep the local development redirect URLs if local development is still needed.
-4. In Supabase Edge Function secrets, set `APP_ORIGIN` to the same origin, without a trailing slash. This switches catalog browser access from local development to production.
+4. In Supabase Edge Function secrets, set `APP_ORIGIN` to the production origin, without a trailing slash. The catalog function source also allows the existing Workers URL and local development origins. Add any other approved hosted frontend origins to `APP_ORIGINS` as a comma-separated list.
 5. Configure custom SMTP for general-user email confirmation and password recovery. Default Supabase mail delivery is restricted; do not promise public signup until tested.
 
-Changing `APP_ORIGIN` affects CORS, not user authorization. Catalog requests still require a valid authenticated user. The current single-origin policy does not enable catalog access from arbitrary Cloudflare preview subdomains; use production for release acceptance.
+`APP_ORIGIN` and `APP_ORIGINS` control CORS, not user authorization. Catalog requests still require a valid authenticated user. Only exact configured origins and the documented app/local origins receive browser access; arbitrary Cloudflare preview subdomains are not enabled. Use production for release acceptance.
 
 ## 4. Verify before calling the release complete
 

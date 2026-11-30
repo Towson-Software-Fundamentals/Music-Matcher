@@ -10,7 +10,7 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, isMobile: true } },
   ],
   webServer: {
-    command: 'npm run dev -- --port 5178 --strictPort',
+    command: 'npx vite --host 127.0.0.1 --port 5178 --strictPort',
     url: 'http://127.0.0.1:5178',
     env: {
       VITE_SUPABASE_URL: 'http://127.0.0.1:54321',

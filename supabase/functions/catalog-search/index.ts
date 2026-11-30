@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { catalogCorsOrigin } from './cors.ts'
 import { mapProvider, providerUrl, searchInput } from './provider.ts'
 
 const gateSchema = z.object({
@@ -12,10 +13,14 @@ const rowSchema = z.object({
 })
 
 Deno.serve(async (request: Request) => {
-  const origin = Deno.env.get('APP_ORIGIN')
+  const allowedOrigin = catalogCorsOrigin(
+    request.headers.get('Origin'),
+    Deno.env.get('APP_ORIGIN'),
+    Deno.env.get('APP_ORIGINS'),
+  )
   const headers = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': origin ?? 'http://127.0.0.1:5180',
+    ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',

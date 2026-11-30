@@ -1,6 +1,6 @@
 # F04: MusicBrainz catalog and selection
 
-Status: implemented and deployed; signed-in live search unverified. Dependencies: F03. Read: shared `CatalogItem`, F03 input/output shapes, and the original plan's MusicBrainz requirements only.
+Status: implemented and deployed, with an artist-search CORS fix prepared locally and awaiting deployment. On 2026-11-30 the user confirmed genre selection and a two-account genre comparison worked. Artist lookup returned the catalog-unavailable message for query `ed` from both the local frontend and the existing Workers URL. The Edge Function previously returned only its configured production `APP_ORIGIN`, excluding those origins; the source now allows the configured origin, the exact Workers URL, and the documented local origins. A live artist-search retry is still required after deployment. Dependencies: F03. Read: shared `CatalogItem`, F03 input/output shapes, and the original plan's MusicBrainz requirements only.
 
 ## Ownership
 
@@ -79,4 +79,4 @@ Stop and split A if provider handling and gate tests exceed the packet budget; c
 - Hosted catalog function v2 validates access tokens itself (`verify_jwt=false` at the gateway). Verified anonymous rejection and origin preflight for port 5180.
 - The full MusicBrainz genre list (2,227 genres) was loaded on 2026-11-19 by migration `20261119120000_musicbrainz_genres`, replacing the 7 starter genres. Genre search ranks exact and prefix matches first, maps everyday words MusicBrainz files elsewhere (rap → hip hop, bollywood → filmi), shows popular genres before typing, and loads the list once per visit. Provider mapping, query escaping, database gate/cache, and custom/catalog persistence are tested. Actual provider 503s were observed and not treated as empty successes.
 - Defaults: CORS origin `http://127.0.0.1:5180`; User-Agent identifies the course GitHub repository. Optional `APP_ORIGIN`/`MUSICBRAINZ_USER_AGENT` overrides are documented in the README.
-- Still unverified: signed-in deployed search, actual multi-instance outbound timing, provider cache round trip, and full import. Auth setup was deferred by the user; do not mark the catalog release gate passed.
+- Signed-in genre selection and comparison were confirmed by the user on 2026-11-30. Artist search failed from both the local frontend and the existing Workers URL with the hosted backend. A live read-only preflight confirmed the deployed function returns the custom-domain origin for a Workers-origin request. The exact-origin CORS issue is addressed in the Edge Function source, and unit coverage passes, but the fix remains unverified until deployment and a signed-in retry. Actual multi-instance outbound timing and provider cache round trip also remain unverified.

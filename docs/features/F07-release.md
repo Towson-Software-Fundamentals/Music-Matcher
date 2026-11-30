@@ -1,6 +1,6 @@
 # F07: Integration and reproducible release
 
-Status: partial; Auth URLs and custom SMTP are configured, the recovery fix and default-on sharing update are deployed to the Cloudflare Worker, and the signup disclosure is browser-verified. Production reset verification, signed-in catalog, live two-account acceptance, and frontend release checks remain. Dependencies: F01, F04, F06 and their completed prerequisites.
+Status: partial; Auth URLs and custom SMTP are configured, the recovery fix and default-on sharing update are deployed to the Cloudflare Worker, and the signup disclosure is browser-verified. The user has confirmed a two-account genre comparison. Production reset verification, working signed-in artist search, saved-result reopening/deep-link checks, and remaining frontend release checks remain. Dependencies: F01, F04, F06 and their completed prerequisites.
 
 ## Ownership and API boundary
 
@@ -122,9 +122,32 @@ Passed:
 
 Still requires a person signed in on the live site (cannot be automated here without real credentials):
 
-1. **Password reset:** request a reset link for a real account, open it in the same browser, set a new password, sign in.
-2. **Two-account journey:** with two real accounts, each saves favorites (include one catalog search pick), one compares with the other, both reopen the saved result from Overview, and one reloads the result URL. Production currently has **0 saved comparisons**.
-3. **Directory:** browse, search, load more, click a demo persona, compare.
+1. **Production password reset:** the user confirmed reset worked from the locally running frontend connected to hosted Supabase; repeat through the deployed production frontend.
+2. **Saved-result journey:** two real accounts completed a genre comparison (user-supplied screenshot: 33.3%, 3 shared favorites across 9 unique preferences). Confirm both can reopen it from Overview and reload its result URL.
+3. **Catalog-backed comparison:** artist search failed on the local frontend and the Workers URL. Retry after the catalog CORS function update is deployed, then include a catalog pick in a two-account comparison.
+4. **Directory:** browse, search, load more, click a demo persona, compare.
 
 Not done: multi-connection races, hosted timing for 100 preferences, AI insights (P2).
+
+## Verification handoff — November 30, 2026 (user-reported)
+
+- Password recovery succeeded through the locally running frontend, which is configured to use the hosted Supabase project. This does not verify the deployed frontend's recovery callback.
+- The user reports creating two accounts and completing a genre comparison; the environment was not specified. The supplied result screenshot shows 3 shared favorites across 9 unique preferences (33.3%); the result was saved on November 30, 2026.
+- Artist catalog search returned "Catalog search is unavailable" for the query `ed` in the local frontend. The frontend's `.env` points to the hosted Supabase project. The Edge Function previously returned only `APP_ORIGIN` as its CORS origin, so a production value would block requests from the local app. The function now allows both documented local origins plus configured hosted origins. This diagnosis is inferred from the code and the reported local/hosted setup; deployment and a signed-in retry are still required.
+- The genre comparison is user-reported, but the environment and full journey are not yet verified. Catalog-backed artist selection, reopening the saved result on both accounts, result URL reload, and directory-to-demo comparison have not all been confirmed.
+
+## CORS implementation handoff — November 30, 2026
+
+- The user also tried artist search at `https://music-matcher.nerva-corporation.workers.dev/preferences` and received the same unavailable message.
+- The existing Edge Function CORS header used only `APP_ORIGIN` (currently the custom domain), explaining why the local frontend and legacy Workers hostname were blocked. This is an inference from the reported origins and the repository's configuration.
+- `catalog-search` now has an exact-origin allowlist for `APP_ORIGIN`, optional comma-separated `APP_ORIGINS`, the existing Workers URL, and the two documented local origins. No wildcard or origin reflection is used.
+- Added focused origin-policy coverage. The Edge Function still needs deployment to Supabase; the client should be retried on local and Workers URLs afterward.
+
+## P1 local verification — November 30, 2026
+
+- `npm test`: 100 tests passed, including the new catalog-origin policy cases.
+- `npm run typecheck`, `npm run lint`, and `npm run build` passed. The build retains the existing Zod annotation and large-chunk warnings.
+- `npx playwright test --workers=4 --reporter=line`: 46 desktop/mobile browser tests passed, including catalog error/custom-entry behavior, saved comparison rendering, directory, sharing, recovery callback, and accessibility scans. These tests mock Supabase and do not prove hosted catalog search or production email behavior.
+- A read-only preflight to the deployed Supabase `catalog-search` function for the Workers origin returned `Access-Control-Allow-Origin: https://matchmymusic.app`, confirming the current deployed CORS mismatch.
+- P1 live follow-ups remain: deploy the Edge Function source, retry signed-in artist search on local and Workers frontends, verify recovery through the deployed frontend, reopen the saved result from both accounts and reload its URL, and complete directory-to-demo comparison.
 
