@@ -4,7 +4,7 @@ import { Loading } from '../../shared/ui'
 import type { PreferenceInput } from '../../shared/contracts'
 import {
   completeAuthorization, fetchListening, IMPORT_ERROR_MESSAGES, startAuthorization,
-  type ImportError, type Listening,
+  type ImportError, type Listening, type ListeningSource,
 } from './spotify'
 import { buildCandidates, MAX_PREFERENCES, toPreferenceInputs, type ImportCandidate, type ImportCandidates, type ImportSource } from './mapping'
 
@@ -77,6 +77,9 @@ const SECTIONS: { key: keyof ImportCandidates; label: string }[] = [
 ]
 const SOURCE_LABELS: Record<ImportSource, string> = { top: 'Top', followed: 'Followed', recent: 'Recently played', liked: 'Liked' }
 const PREVIEW = 20
+const MISSING_LABELS: Record<ListeningSource, string> = {
+  topArtists: 'top artists', topTracks: 'top songs', followedArtists: 'followed artists', recentTracks: 'recently played', likedTracks: 'liked songs',
+}
 
 export function ImportReview({ listening, existing, onAdd, onCancel }: {
   listening: Listening
@@ -117,6 +120,7 @@ export function ImportReview({ listening, existing, onAdd, onCancel }: {
     <div className="section-title"><div><span className="eyebrow">DATA FROM SPOTIFY</span><h2 id="import-review-title">Review your Spotify import</h2></div>
       <span className="count" aria-live="polite">{selected} selected · {existingCount + selected} of {MAX_PREFERENCES} used</span></div>
     <p>Untick anything you don’t want. Selected items go into your draft as custom entries; nothing is saved until you click Save.</p>
+    {!!listening.incomplete?.length && <div className="feedback info" role="status">Spotify didn’t return your {listening.incomplete.map(k => MISSING_LABELS[k]).join(', ')} this time. Everything else is below; import again later to add the rest.</div>}
     {SECTIONS.filter(s => candidates[s.key].length > 0).map(({ key, label }) => {
       const list = candidates[key]
       const shown = expanded[key] ? list : list.slice(0, PREVIEW)

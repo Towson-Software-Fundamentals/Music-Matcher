@@ -139,4 +139,6 @@ Estimated effort: about 1–2 days in total. That's a rough figure; re-estimate 
 - Default time range is `medium_term` (about 6 months); no selector yet.
 - Playwright (desktop 1280px and mobile 375px, axe): happy path with token/PKCE checks and no token in storage, existing items, untick and counter, add then Save; cancel (`access_denied`); 403 not-allowlisted; forged callback → "link expired". The e2e server uses a fake client ID and mocks every Spotify host.
 
+**Resilience fix (2026-11-29):** a live import failed once with "Spotify is unavailable" and worked on the next try. `fetchListening` now retries each request once on 429 (honouring `Retry-After`, capped at 5 s), 5xx, network failure or timeout; keeps earlier pages if a later page fails; and if one list still fails, imports the rest and names the missing lists in the review (`Listening.incomplete`). 403 still means not allowlisted, and it's only "unavailable" when nothing loads. Failures log the endpoint and status (never the token) to the console. The token exchange is not retried, because an authorization code can only be used once.
+
 **Next (F09C):** register the Spotify app (owner needs Premium), add both redirect URIs, allowlist up to 5 accounts, set `VITE_SPOTIFY_CLIENT_ID` in `.env.local` and the Cloudflare build, then run the live check above.

@@ -109,79 +109,106 @@ export type SpotifyTrack = z.infer<typeof trackSchema>
 const topArtistsSchema = z.object({ items: z.array(artistSchema) })
 const topTracksSchema = z.object({ items: z.array(trackSchema) })
 const followedSchema = z.object({ artists: z.object({ items: z.array(artistSchema), next: z.string().nullable().optional() }) })
-const recentSchema = z.object({ items: z.array(z.object({ track: trackSchema })) })
-// Liked songs can include local files or unavailable items with a null track.
+// Recently played and liked songs can include unavailable items with a null track.
+const recentSchema = z.object({ items: z.array(z.object({ track: trackSchema.nullable() })) })
 const likedSchema = z.object({ items: z.array(z.object({ track: trackSchema.nullable() })), next: z.string().nullable().optional() })
 
+export type ListeningSource = 'topArtists' | 'topTracks' | 'followedArtists' | 'recentTracks' | 'likedTracks'
 export type Listening = {
   topArtists: SpotifyArtist[]; followedArtists: SpotifyArtist[]
   topTracks: SpotifyTrack[]; recentTracks: SpotifyTrack[]; likedTracks: SpotifyTrack[]
+  /** Lists Spotify didn't return (after one retry). The import still goes ahead with the rest. */
+  incomplete?: ListeningSource[]
 }
 
 class SpotifyFailure extends Error {
   constructor(readonly reason: ImportError) { super(reason) }
 }
 
-/** Fetch everything the import needs. Any 403 means the account isn't on the app's tester allowlist. */
+const MAX_RETRY_WAIT_MS = 5000
+
+/**
+ * Fetch everything the import needs. Each request is retried once on a rate limit (429), server error or
+ * network failure/timeout. One list failing doesn't sink the import: the rest are returned and the failed
+ * ones are listed in `incomplete`. Any 403 means the account isn't on the app's tester allowlist.
+ */
 export async function fetchListening(options: {
-  accessToken: string; timeRange: TimeRange; fetch: typeof fetch; timeoutMs?: number
+  accessToken: string; timeRange: TimeRange; fetch: typeof fetch; timeoutMs?: number; retryDelayMs?: number
 }): Promise<Outcome<Listening>> {
+  const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   const get = async <T>(url: string, schema: z.ZodType<T>): Promise<T> => {
-    let response: Response
-    try {
-      response = await options.fetch(url, {
-        headers: { Authorization: `Bearer ${options.accessToken}` },
-        signal: AbortSignal.timeout(options.timeoutMs ?? 10000),
-      })
-    } catch {
+    const endpoint = new URL(url).pathname
+    for (let attempt = 0; ; attempt++) {
+      let response: Response
+      try {
+        response = await options.fetch(url, {
+          headers: { Authorization: `Bearer ${options.accessToken}` },
+          signal: AbortSignal.timeout(options.timeoutMs ?? 10000),
+        })
+      } catch {
+        console.warn('Spotify request failed', { endpoint, status: 'network', attempt })
+        if (attempt === 0) { await wait(options.retryDelayMs ?? 1000); continue }
+        throw new SpotifyFailure('PROVIDER_UNAVAILABLE')
+      }
+      if (response.status === 403) throw new SpotifyFailure('NOT_ALLOWLISTED')
+      if (response.ok) {
+        const parsed = schema.safeParse(await response.json().catch(() => null))
+        if (parsed.success) return parsed.data
+        console.warn('Spotify response not understood', { endpoint })
+        throw new SpotifyFailure('PROVIDER_UNAVAILABLE')
+      }
+      console.warn('Spotify request failed', { endpoint, status: response.status, attempt })
+      if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
+        const retryAfter = Number(response.headers.get('Retry-After'))
+        await wait(Math.min(retryAfter > 0 ? retryAfter * 1000 : options.retryDelayMs ?? 1000, MAX_RETRY_WAIT_MS))
+        continue
+      }
       throw new SpotifyFailure('PROVIDER_UNAVAILABLE')
     }
-    if (response.status === 403) throw new SpotifyFailure('NOT_ALLOWLISTED')
-    if (!response.ok) throw new SpotifyFailure('PROVIDER_UNAVAILABLE')
-    const parsed = schema.safeParse(await response.json().catch(() => null))
-    if (!parsed.success) throw new SpotifyFailure('PROVIDER_UNAVAILABLE')
-    return parsed.data
   }
   // Only follow pagination links that point back at the Spotify API.
   const sameApi = (next: string | null | undefined) => next && next.startsWith(`${API_URL}/`) ? next : null
-
-  const followed = async () => {
-    const artists: SpotifyArtist[] = []
-    let url: string | null = `${API_URL}/me/following?type=artist&limit=50`
-    while (url && artists.length < MAX_FOLLOWED) {
-      const page: z.infer<typeof followedSchema> = await get(url, followedSchema)
-      artists.push(...page.artists.items)
-      url = sameApi(page.artists.next)
+  // Paged lists keep the pages already loaded if a later page fails.
+  async function paged<T, P>(first: string, max: number, schema: z.ZodType<P>, read: (page: P) => { items: T[]; next: string | null }) {
+    const items: T[] = []
+    let url: string | null = first
+    while (url && items.length < max) {
+      let page: P
+      try { page = await get(url, schema) } catch (error) { if (items.length === 0) throw error; break }
+      const { items: more, next } = read(page)
+      items.push(...more)
+      url = sameApi(next)
     }
-    return artists.slice(0, MAX_FOLLOWED)
-  }
-  const liked = async () => {
-    const tracks: SpotifyTrack[] = []
-    let url: string | null = `${API_URL}/me/tracks?limit=50`
-    while (url && tracks.length < MAX_LIKED) {
-      const page: z.infer<typeof likedSchema> = await get(url, likedSchema)
-      tracks.push(...page.items.flatMap(item => item.track ? [item.track] : []))
-      url = sameApi(page.next)
-    }
-    return tracks.slice(0, MAX_LIKED)
+    return items.slice(0, max)
   }
 
   const range = encodeURIComponent(options.timeRange)
-  try {
-    const [topArtists, topTracks, followedArtists, recent, likedTracks] = await Promise.all([
-      get(`${API_URL}/me/top/artists?limit=50&time_range=${range}`, topArtistsSchema).then(r => r.items),
-      get(`${API_URL}/me/top/tracks?limit=50&time_range=${range}`, topTracksSchema).then(r => r.items),
-      followed(),
-      get(`${API_URL}/me/player/recently-played?limit=50`, recentSchema).then(r => r.items.map(i => i.track)),
-      liked(),
-    ])
-    const data = { topArtists, topTracks, followedArtists, recentTracks: recent, likedTracks }
-    if (Object.values(data).every(list => list.length === 0)) return { ok: false, error: 'NO_DATA' }
-    return { ok: true, data }
-  } catch (error) {
-    if (error instanceof SpotifyFailure) return { ok: false, error: error.reason }
-    throw error
-  }
+  const sources: [ListeningSource, Promise<SpotifyArtist[] | SpotifyTrack[]>][] = [
+    ['topArtists', get(`${API_URL}/me/top/artists?limit=50&time_range=${range}`, topArtistsSchema).then(r => r.items)],
+    ['topTracks', get(`${API_URL}/me/top/tracks?limit=50&time_range=${range}`, topTracksSchema).then(r => r.items)],
+    ['followedArtists', paged(`${API_URL}/me/following?type=artist&limit=50`, MAX_FOLLOWED, followedSchema,
+      page => ({ items: page.artists.items, next: page.artists.next ?? null }))],
+    ['recentTracks', get(`${API_URL}/me/player/recently-played?limit=50`, recentSchema).then(r => r.items.flatMap(i => i.track ? [i.track] : []))],
+    ['likedTracks', paged(`${API_URL}/me/tracks?limit=50`, MAX_LIKED, likedSchema,
+      page => ({ items: page.items.flatMap(item => item.track ? [item.track] : []), next: page.next ?? null }))],
+  ]
+  const settled = await Promise.allSettled(sources.map(([, promise]) => promise))
+  const failures = settled.flatMap(r => r.status === 'rejected' ? [r.reason] : [])
+  for (const reason of failures) if (!(reason instanceof SpotifyFailure)) throw reason
+  if (failures.some(f => f.reason === 'NOT_ALLOWLISTED')) return { ok: false, error: 'NOT_ALLOWLISTED' }
+  if (failures.length === sources.length) return { ok: false, error: 'PROVIDER_UNAVAILABLE' }
+
+  const data: Listening = { topArtists: [], topTracks: [], followedArtists: [], recentTracks: [], likedTracks: [] }
+  const incomplete: ListeningSource[] = []
+  settled.forEach((result, index) => {
+    const key = sources[index][0]
+    if (result.status === 'fulfilled') (data[key] as unknown[]) = result.value
+    else incomplete.push(key)
+  })
+  if (incomplete.length) data.incomplete = incomplete
+  const lists = [data.topArtists, data.topTracks, data.followedArtists, data.recentTracks, data.likedTracks]
+  if (lists.every(list => list.length === 0)) return { ok: false, error: incomplete.length ? 'PROVIDER_UNAVAILABLE' : 'NO_DATA' }
+  return { ok: true, data }
 }
 
 export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {

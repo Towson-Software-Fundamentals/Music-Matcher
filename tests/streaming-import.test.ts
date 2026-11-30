@@ -56,7 +56,7 @@ function fakeSpotify(data: Partial<{
   })
   return { fetch: fetchMock as unknown as typeof fetch, calls }
 }
-const listen = (fetchImpl: typeof fetch) => fetchListening({ accessToken: TOKEN, timeRange: 'medium_term', fetch: fetchImpl })
+const listen = (fetchImpl: typeof fetch) => fetchListening({ accessToken: TOKEN, timeRange: 'medium_term', fetch: fetchImpl, retryDelayMs: 0 })
 const empty: Listening = { topArtists: [], followedArtists: [], topTracks: [], recentTracks: [], likedTracks: [] }
 
 describe('Spotify PKCE sign-in', () => {
@@ -135,7 +135,7 @@ describe('Spotify PKCE sign-in', () => {
 describe('fetching listening data', () => {
   it('fetches top items, follows, recent plays and liked songs with the chosen range', async () => {
     const spotify = fakeSpotify({ top: [artist('Tems')], tracks: [track('Essence', 'Wizkid', 'Tems')], followed: [artist('Burna Boy')], recent: [track('Calm Down', 'Rema')], liked: [track('Water', 'Tyla'), null] })
-    const result = await fetchListening({ accessToken: TOKEN, timeRange: 'short_term', fetch: spotify.fetch })
+    const result = await fetchListening({ accessToken: TOKEN, timeRange: 'short_term', fetch: spotify.fetch, retryDelayMs: 0 })
     expect(result.ok && result.data).toMatchObject({
       topArtists: [{ name: 'Tems' }], topTracks: [{ name: 'Essence' }], followedArtists: [{ name: 'Burna Boy' }],
       recentTracks: [{ name: 'Calm Down' }], likedTracks: [{ name: 'Water' }],
@@ -160,21 +160,72 @@ describe('fetching listening data', () => {
     expect(spotify.calls.some(c => c.includes('steal'))).toBe(false)
   })
 
-  it('maps 403 to the limited-beta error and other failures to unavailable', async () => {
-    expect(await listen(fakeSpotify({}, p => p === '/v1/me/following' ? json({ error: { status: 403 } }, 403) : null).fetch)).toEqual({ ok: false, error: 'NOT_ALLOWLISTED' })
-    for (const status of [401, 429, 500, 503]) {
-      expect(await listen(fakeSpotify({ top: [artist('A')] }, p => p === '/v1/me/top/tracks' ? json({}, status) : null).fetch)).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
+  it('maps 403 to the limited-beta error, even when other lists load', async () => {
+    const spotify = fakeSpotify({ top: [artist('A')] }, p => p === '/v1/me/following' ? json({ error: { status: 403 } }, 403) : null)
+    expect(await listen(spotify.fetch)).toEqual({ ok: false, error: 'NOT_ALLOWLISTED' })
+    expect(spotify.calls.filter(c => c.startsWith('/v1/me/following'))).toHaveLength(1) // 403 is not retried
+  })
+
+  it('retries a rate limit, server error or network failure once and then succeeds', async () => {
+    for (const first of [() => json({}, 429), () => json({}, 503), () => { throw new TypeError('offline') }]) {
+      let failed = false
+      const spotify = fakeSpotify({ tracks: [track('Essence', 'Wizkid')] }, p => {
+        if (p !== '/v1/me/top/tracks' || failed) return null
+        failed = true
+        return first()
+      })
+      const result = await listen(spotify.fetch)
+      expect(result).toMatchObject({ ok: true, data: { topTracks: [{ name: 'Essence' }] } })
+      expect(result.ok && result.data.incomplete).toBeUndefined()
+      expect(spotify.calls.filter(c => c.startsWith('/v1/me/top/tracks'))).toHaveLength(2)
     }
+  })
+
+  it('honours Retry-After, capped at 5 seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      const spotify = fakeSpotify({ top: [artist('A')] }, p => p === '/v1/me/top/artists' && calls++ === 0
+        ? new Response('{}', { status: 429, headers: { 'Retry-After': '30' } }) : null)
+      const pending = listen(spotify.fetch)
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(calls).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await pending).toMatchObject({ ok: true, data: { topArtists: [{ name: 'A' }] } })
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps the lists that loaded when another keeps failing, and says which are missing', async () => {
+    for (const status of [401, 429, 500, 503]) {
+      const result = await listen(fakeSpotify({ top: [artist('A')] }, p => p === '/v1/me/top/tracks' ? json({}, status) : null).fetch)
+      expect(result).toMatchObject({ ok: true, data: { topArtists: [{ name: 'A' }], incomplete: ['topTracks'] } })
+    }
+    const garbled = await listen(fakeSpotify({ followed: [artist('B')] }, p => p === '/v1/me/top/artists' ? json({ items: 'nope' }) : null).fetch)
+    expect(garbled).toMatchObject({ ok: true, data: { followedArtists: [{ name: 'B' }], incomplete: ['topArtists'] } })
+  })
+
+  it('keeps earlier pages when a later page fails', async () => {
+    const all = Array.from({ length: 120 }, (_, i) => track(`Song ${i}`, 'X'))
+    const spotify = fakeSpotify({ liked: all })
+    const original = spotify.fetch
+    const flaky = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes('/me/tracks') && String(input).includes('offset=100') ? json({}, 500) : original(input, init)) as unknown as typeof fetch
+    const result = await listen(flaky)
+    expect(result.ok && result.data.likedTracks).toHaveLength(100)
+    expect(result.ok && result.data.incomplete).toBeUndefined()
+  })
+
+  it('reports unavailable when nothing loads, or only failures and empty lists', async () => {
     const network = vi.fn(async () => { throw new TypeError('offline') }) as unknown as typeof fetch
     expect(await listen(network)).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
-    expect(await listen(fakeSpotify({}, p => p === '/v1/me/top/artists' ? json({ items: 'nope' }) : null).fetch)).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
+    expect(await listen(fakeSpotify({}, p => p === '/v1/me/top/artists' ? json({}, 500) : null).fetch)).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
   })
 
   it('times out slow requests', async () => {
     const slow = vi.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError')))
     })) as unknown as typeof fetch
-    expect(await fetchListening({ accessToken: TOKEN, timeRange: 'medium_term', fetch: slow, timeoutMs: 20 })).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
+    expect(await fetchListening({ accessToken: TOKEN, timeRange: 'medium_term', fetch: slow, timeoutMs: 20, retryDelayMs: 0 })).toEqual({ ok: false, error: 'PROVIDER_UNAVAILABLE' })
   })
 
   it('reports no data for a brand-new account', async () => {

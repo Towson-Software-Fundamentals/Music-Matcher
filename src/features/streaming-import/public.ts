@@ -1,7 +1,7 @@
 // F09 streaming import (Spotify beta). F09A: client and mapping. F09B: button, callback route and review list.
 export {
   SPOTIFY_SCOPES, IMPORT_ERROR_MESSAGES, startAuthorization, completeAuthorization, fetchListening,
-  type ImportError, type Listening, type TimeRange,
+  type ImportError, type Listening, type ListeningSource, type TimeRange,
 } from './spotify'
 export { buildCandidates, remainingRoom, toPreferenceInputs, type ImportCandidate, type ImportCandidates, type ImportSource } from './mapping'
 export { CALLBACK_PATH, ImportReview, SpotifyCallback, SpotifyImportButton, importErrorMessage, readImportState, type SpotifyImportState } from './screens'

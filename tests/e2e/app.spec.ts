@@ -233,7 +233,7 @@ test('warns before discarding a draft and sign out hides protected data', async 
 
 // ---- F09B: Spotify import (accounts.spotify.com and api.spotify.com are mocked) ----
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type' }
-async function mockSpotify(page: Page, options: { authorize?: 'ok' | 'denied'; api?: 'ok' | 403 } = {}) {
+async function mockSpotify(page: Page, options: { authorize?: 'ok' | 'denied'; api?: 'ok' | 403; failRecent?: boolean } = {}) {
   const seen = { tokenBody: '', authHeaders: [] as string[] }
   await page.route('https://accounts.spotify.com/authorize**', route => {
     const url = new URL(route.request().url())
@@ -255,6 +255,7 @@ async function mockSpotify(page: Page, options: { authorize?: 'ok' | 'denied'; a
     seen.authHeaders.push(route.request().headers().authorization ?? '')
     if (options.api === 403) return route.fulfill({ status: 403, headers: cors, json: { error: { status: 403 } } })
     const path = new URL(route.request().url()).pathname
+    if (options.failRecent && path.endsWith('/me/player/recently-played')) return route.fulfill({ status: 503, headers: cors, json: {} })
     const track = (name: string, artist: string) => ({ name, artists: [{ name: artist }] })
     const json = path.endsWith('/me/top/artists') ? { items: [{ name: 'Adele', genres: ['soul', 'pop'] }, { name: 'Burna Boy', genres: ['afrobeats'] }] }
       : path.endsWith('/me/top/tracks') ? { items: [track('Hello', 'Adele'), track('Last Last', 'Burna Boy')] }
@@ -329,6 +330,17 @@ test('Spotify cancel and not-allowlisted errors return to Preferences with a cle
   await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
   await expect(page.getByText('Spotify import is in limited beta, and your Spotify account isn’t enabled yet.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Review your Spotify import' })).toHaveCount(0)
+})
+
+test('a Spotify list that keeps failing is skipped and named, and the rest still imports', async ({ page }) => {
+  await mockBackend(page)
+  await mockSpotify(page, { failRecent: true })
+  await page.goto('/preferences')
+  await page.getByRole('button', { name: 'Import from Spotify (beta)' }).click()
+  const review = page.getByRole('region', { name: 'Review your Spotify import' })
+  await expect(review.getByText('Spotify didn’t return your recently played this time.', { exact: false })).toBeVisible()
+  await expect(review.getByRole('list', { name: 'Spotify artists' }).getByRole('checkbox')).toHaveCount(3)
+  await expect(review.getByRole('checkbox', { name: /Kesariya/ })).toHaveCount(0)
 })
 
 test('a Spotify callback without a started import is rejected', async ({ page }) => {
