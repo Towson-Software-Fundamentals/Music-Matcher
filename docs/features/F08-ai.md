@@ -1,6 +1,6 @@
 # F08: AI comparison insights (DeepSeek)
 
-Status: F08A (consent, storage, quota gate), F08B (Edge Function) and F08C (settings toggle and results panel) are implemented and tested locally. The backend (F08A migration, F08B function, `AI_ENABLED`) is not deployed yet; F08D is next. Dependencies: F05 (saved snapshots), F06 (results screen), F02 (profile settings). Read: shared contract, F05 `ComparisonSnapshot`, F06 `getComparison`, F02 settings API, and the `catalog-search` Edge Function as the server pattern to copy.
+Status: F08A–F08D done. AI insights are live on matchmymusic.app (deployed and live-checked 2026-11-30 UTC). Dependencies: F05 (saved snapshots), F06 (results screen), F02 (profile settings). Read: shared contract, F05 `ComparisonSnapshot`, F06 `getComparison`, F02 settings API, and the `catalog-search` Edge Function as the server pattern to copy.
 
 This packet implements the optional follow-up in [MVP plan §12](../../MVP-IMPLEMENTATION-PLAN.md#12-optional-follow-up-ai) and acceptance case **T18**. It does not change scoring, snapshots, or the `jaccard-text-v1` algorithm.
 
@@ -209,4 +209,19 @@ Recommended order: `F08A → F08B → F08C → F08D`. F08A–C can run alongside
 - Playwright (1280px and 375px, axe): opt-in saves with the revision; not-available state; explain + suggest + prefilled search; saved insights shown without calling the function; you/them not opted in; 503 → try again, 429 message, consent changed mid-session; result renders with no AI backend. 42 e2e and 83 unit tests pass.
 - Decisions: see above (DeepSeek acceptable; Spotify-imported items are not filtered for this class demo).
 
-**Next: F08D (needs approval).** Apply `20261118120000_ai_insights.sql` to production and record it in the migration history, deploy `comparison-insight` (`verify_jwt = false`), set `AI_ENABLED=true` (the DeepSeek key is already set), then opt in with two accounts, generate one explanation and one suggestion set, and record latency, tokens and cost.
+**F08D — done (2026-11-30 UTC, with owner approval).**
+
+- Applied `20261118120000_ai_insights.sql` to production in one transaction together with its `supabase_migrations.schema_migrations` row. Only `private.profile_json` was replaced (adds `aiEnabled`); no later migration touches these objects. All 14 profiles started with AI off; `anon` and `authenticated` cannot execute `ai_gateway`.
+- Deployed `comparison-insight` (v1, `verify_jwt = false`). Deploying needs `--import-map supabase/functions/deno.json`, the same import map `catalog-search` uses. With the kill switch off it returned `AI_UNAVAILABLE`; after `AI_ENABLED=true` an unsigned request returns `UNAUTHENTICATED`.
+- Opted the 12 demo personas into AI (the seed's existing step, skipped at seeding because the column didn't exist yet).
+- Live check: the owner account opted in, compared with `demo_afrobeats`, and generated both kinds.
+
+  | Kind | Provider time | Input tokens | Output tokens | Cost (off-peak list price) |
+  |---|---|---|---|---|
+  | explanation | 1,743 ms | 1,079 | 197 | ≈ $0.00028 |
+  | recommendations (5 items) | 1,788 ms | 1,120 | 205 | ≈ $0.00029 |
+
+  About $0.0006 for both (about $0.0011 at peak prices). Costs are computed from the token counts and the list prices above; confirm against the DeepSeek usage dashboard. Usage counters show 2 requests; nothing left in progress.
+- Reloading the result showed both insights from `get_comparison_insight` with no new function call (cached, no quota). `anon` gets permission denied on `comparison_insights`; a signed-in non-participant sees 0 rows and gets `NOT_FOUND` from `get_comparison_insight`.
+- T18 (AI insight live check) passed.
+- Follow-up idea: the AI text says "Person A" and "Person B" because names are never sent; the panel could swap those for the two display names on screen (the gateway already knows which one the requester is).
