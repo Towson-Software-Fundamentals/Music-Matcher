@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.comparison-insight]
 verify_jwt = false
+
+[functions.soundcloud-token]
+verify_jwt = false

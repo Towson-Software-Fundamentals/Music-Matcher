@@ -17,6 +17,8 @@ export default defineConfig({
       VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key-only-not-a-real-credential',
       // Fake 32-hex Spotify client ID so the import button shows; every Spotify call is mocked in the tests.
       VITE_SPOTIFY_CLIENT_ID: '0123456789abcdef0123456789abcdef',
+      // Fake SoundCloud client ID so its button shows; SoundCloud and the soundcloud-token function are mocked.
+      VITE_SOUNDCLOUD_CLIENT_ID: 'TestSoundCloudClientId0123456789',
     },
     reuseExistingServer: false,
   },

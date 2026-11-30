@@ -77,6 +77,7 @@ Add these production build environment variables before deploying:
 | `VITE_SUPABASE_URL` | `https://cilswqtuswmuktzhifsn.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Copy the active publishable key from Supabase Project Settings -> API Keys |
 | `VITE_SPOTIFY_CLIENT_ID` | `f79599a12abf45429be2187a37fb0cdc` (Spotify import beta, F09; public PKCE client ID, no secret. Leave unset to hide the import.) |
+| `VITE_SOUNDCLOUD_CLIENT_ID` | SoundCloud client ID (SoundCloud import, F09D; public. The secret is a Supabase secret, never set here. Leave unset to hide the button.) |
 
 The Supabase publishable key is intentionally browser-visible and protected by database grants/RLS. **Never add a service-role key, secret key, database password, or SMTP credential to Cloudflare's frontend build variables.**
 

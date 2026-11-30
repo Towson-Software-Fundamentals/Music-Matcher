@@ -142,3 +142,29 @@ Estimated effort: about 1–2 days in total. That's a rough figure; re-estimate 
 **Resilience fix (2026-11-29):** a live import failed once with "Spotify is unavailable" and worked on the next try. `fetchListening` now retries each request once on 429 (honouring `Retry-After`, capped at 5 s), 5xx, network failure or timeout; keeps earlier pages if a later page fails; and if one list still fails, imports the rest and names the missing lists in the review (`Listening.incomplete`). 403 still means not allowlisted, and it's only "unavailable" when nothing loads. Failures log the endpoint and status (never the token) to the console. The token exchange is not retried, because an authorization code can only be used once.
 
 **Next (F09C):** register the Spotify app (owner needs Premium), add both redirect URIs, allowlist up to 5 accounts, set `VITE_SPOTIFY_CLIENT_ID` in `.env.local` and the Cloudflare build, then run the live check above.
+
+## F09D: SoundCloud import (2026-11-29)
+
+**Why it needs a server piece.** SoundCloud's API treats every app as confidential: the code-for-token swap needs the client secret, and the secret must never be in browser code. Registering an app needs an Artist Pro subscription (the app owner only; per SoundCloud's docs, people who sign in don't need one). The button is still labelled "Connect to SoundCloud (Pro only)", as requested.
+
+**Flow.**
+1. "Connect to SoundCloud (Pro only)" on Preferences (shown only when `VITE_SOUNDCLOUD_CLIENT_ID` is set) starts OAuth 2.1 + PKCE at `secure.soundcloud.com/authorize`, with the one-time values in `sessionStorage`.
+2. `/import/soundcloud/callback` strips the code from the address bar and calls the **`soundcloud-token` Edge Function** with the code, verifier and redirect URI.
+3. The function requires a signed-in user, only accepts `<APP_ORIGIN>/import/soundcloud/callback` as the redirect, adds `SOUNDCLOUD_CLIENT_SECRET`, calls `secure.soundcloud.com/oauth/token`, and returns only the access token (`Cache-Control: no-store`; the refresh token is dropped; the code, secret and token are never logged; nothing is stored).
+4. The browser reads `api.soundcloud.com` with `Authorization: OAuth <token>` (memory only): followings, liked tracks (one page of 200 each; likes share a 500-requests-a-day budget per app) and recently played (up to 25). Same retry and partial-result rules as Spotify; 403 → "SoundCloud didn't allow access".
+5. The shared review screen opens, labelled SoundCloud. Followed accounts become artists, track uploaders are shown as the song's artist, and genres come from the tracks' genre tags.
+
+**Code.** [soundcloud.ts](../../src/features/streaming-import/soundcloud.ts), [api.ts](../../src/features/streaming-import/api.ts) (calls the function), [supabase/functions/soundcloud-token](../../supabase/functions/soundcloud-token/handler.ts). The Spotify client was split so both providers share [types.ts](../../src/features/streaming-import/types.ts), [pkce.ts](../../src/features/streaming-import/pkce.ts) and [http.ts](../../src/features/streaming-import/http.ts) (retrying GET, partial results). Router state is now `{streamingImport: {provider, listening | error}}`.
+
+**Tests.** [tests/soundcloud-import.test.ts](../../tests/soundcloud-import.test.ts) (11: consent URL, exchange and storage clearing, cancel/forged state/exchange failure, data mapping and odd entries, incomplete/403/off-host links/no data, genre derivation, and the function's secret handling, auth, redirect check, error mapping and no-secret logging). Playwright (desktop + mobile, axe): happy path with `OAuth` header and no token in storage, cancel, expired code.
+
+**Configuration.**
+
+| Setting | Where | Notes |
+|---|---|---|
+| `VITE_SOUNDCLOUD_CLIENT_ID` | `.env.local` and the Cloudflare build | Public client ID. Unset hides the button. |
+| `SOUNDCLOUD_CLIENT_ID` | Supabase secret | Same value, used by the function. |
+| `SOUNDCLOUD_CLIENT_SECRET` | Supabase secret (the owner sets it) | Never in git, chat, or a `VITE_` variable. |
+| Redirect URIs | SoundCloud app settings | `https://matchmymusic.app/import/soundcloud/callback` and `http://127.0.0.1:5180/import/soundcloud/callback` |
+
+**Not yet verified live:** whether SoundCloud requires a `scope` parameter on the consent URL (the guide's example has none), and the field names on real responses (`title`, `user.username`, `genre`). Check both on the first live import.

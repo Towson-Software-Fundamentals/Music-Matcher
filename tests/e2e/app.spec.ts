@@ -304,7 +304,9 @@ test('imports from Spotify into the draft, marks existing items, and saves only 
   await page.getByLabel('Custom artist', { exact: true }).fill('Adele')
   await page.getByRole('button', { name: 'Add custom artist', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Import from Spotify (beta)' })).toBeDisabled()
-  await expect(page.getByText('Save or cancel your edits first.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' })).toBeDisabled()
+  // Shown under each import button.
+  await expect(page.getByText('Save or cancel your edits first.')).toHaveCount(2)
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page.getByText('Preferences saved')).toBeVisible()
 
@@ -379,6 +381,85 @@ test('a Spotify callback without a started import is rejected', async ({ page })
   await page.goto('/import/spotify/callback?code=forged&state=forged')
   await expect(page.getByText('This Spotify import link expired. Start the import again.')).toBeVisible()
   await expect(page).toHaveURL(/\/preferences$/)
+})
+
+// ---- F09D: SoundCloud import (SoundCloud and the soundcloud-token function are mocked) ----
+async function mockSoundCloud(page: Page, options: { authorize?: 'ok' | 'denied'; exchange?: 'ok' | 'expired' } = {}) {
+  const seen = { exchange: null as null | Record<string, string>, authHeaders: [] as string[] }
+  await page.route('https://secure.soundcloud.com/authorize**', route => {
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(url.searchParams.get('client_id')).toBe('TestSoundCloudClientId0123456789')
+    const back = new URL(url.searchParams.get('redirect_uri')!)
+    if (options.authorize === 'denied') back.searchParams.set('error', 'access_denied')
+    else back.searchParams.set('code', 'sc-code')
+    back.searchParams.set('state', url.searchParams.get('state')!)
+    return route.fulfill({ status: 302, headers: { location: back.toString() } })
+  })
+  await page.route('http://127.0.0.1:54321/functions/v1/soundcloud-token', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    seen.exchange = route.request().postDataJSON()
+    if (options.exchange === 'expired') return route.fulfill({ status: 400, headers: cors, json: { data: null, error: { code: 'INVALID_GRANT', message: 'x' } } })
+    return route.fulfill({ headers: cors, json: { data: { accessToken: 'sc-test-token' }, error: null } })
+  })
+  await page.route('https://api.soundcloud.com/**', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    seen.authHeaders.push(route.request().headers().authorization ?? '')
+    const path = new URL(route.request().url()).pathname
+    const track = (title: string, username: string, genre: string | null) => ({ title, user: { username }, genre })
+    const json = path === '/me/followings' ? { collection: [{ username: 'Tems' }, { username: 'Adele' }], next_href: null }
+      : path === '/me/likes/tracks' ? { collection: [track('Free Mind', 'Tems', 'R&B'), track('Wet', 'Odunsi', 'Alté')], next_href: null }
+        : path === '/me/recently-played/tracks' ? [track('Free Mind', 'Tems', 'R&B')] : null
+    return json ? route.fulfill({ headers: cors, json }) : route.fulfill({ status: 404, headers: cors, json: {} })
+  })
+  return seen
+}
+
+test('imports from SoundCloud through the token function, labelled Pro only', async ({ page }) => {
+  await mockBackend(page)
+  const seen = await mockSoundCloud(page)
+  await page.goto('/preferences')
+  await page.getByLabel('Custom artist', { exact: true }).fill('Adele')
+  await page.getByRole('button', { name: 'Add custom artist', exact: true }).click()
+  await page.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(page.getByText('Preferences saved')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  const review = page.getByRole('region', { name: 'Review your SoundCloud import' })
+  await expect(review).toBeVisible()
+  await expect(page).toHaveURL(/\/preferences$/)
+  expect(seen.exchange).toMatchObject({ code: 'sc-code', redirectUri: expect.stringMatching(/\/import\/soundcloud\/callback$/) })
+  expect(seen.exchange!.codeVerifier).toMatch(/^[\w-]{43,128}$/)
+  expect(seen.authHeaders.length).toBeGreaterThan(0)
+  expect(seen.authHeaders.every(h => h === 'OAuth sc-test-token')).toBe(true)
+
+  await expect(review.getByRole('list', { name: 'SoundCloud artists' }).getByRole('checkbox', { name: /Adele.*Already added/ })).toBeDisabled()
+  await expect(review.getByRole('list', { name: 'SoundCloud songs' }).getByText('Tems — Recently played · Liked')).toBeVisible()
+  await expect(review.getByRole('list', { name: 'SoundCloud genres' }).getByRole('checkbox')).toHaveCount(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+  await review.getByRole('button', { name: /Add \d+ selected to draft/ }).click()
+  await expect(page.getByText(/Added \d+ from SoundCloud to your draft/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Free Mind' })).toBeVisible()
+
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+  expect(stored).not.toContain('sc-test-token')
+  expect(stored).not.toContain('soundcloud-import-pkce')
+})
+
+test('SoundCloud cancel and an expired code return to Preferences with a clear message', async ({ page }) => {
+  await mockBackend(page)
+  await mockSoundCloud(page, { authorize: 'denied' })
+  await page.goto('/preferences')
+  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  await expect(page.getByText('SoundCloud import was cancelled. Nothing was changed.')).toBeVisible()
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockBackend(page)
+  await mockSoundCloud(page, { exchange: 'expired' })
+  await page.getByRole('button', { name: 'Connect to SoundCloud (Pro only)' }).click()
+  await expect(page.getByText('This SoundCloud import link expired. Start the import again.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Review your SoundCloud import' })).toHaveCount(0)
 })
 
 // ---- F08C: AI insights (the comparison-insight function and AI RPCs are mocked; nothing calls DeepSeek) ----
