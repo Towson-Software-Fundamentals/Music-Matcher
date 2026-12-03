@@ -70,10 +70,11 @@ describe('demo listener personas seed', () => {
     const rows = await personas()
     const { rows: pairs } = await db.query<{ a: string; b: string; score: string; shared: number }>(`
       with sets as (select id, handle, private.preference_values(id) v from public.music_profiles where handle like 'demo\\_%'),
-      o as (select a.handle a, b.handle b, private.calculate_overlap(a.v, b.v) r from sets a join sets b on a.handle < b.handle)
+      o as (select a.handle a, b.handle b, private.calculate_weighted_overlap(a.v, b.v) r from sets a join sets b on a.handle < b.handle)
       select a, b, r->>'score' score, (r->>'intersectionCount')::int shared from o`)
     expect(pairs).toHaveLength(66)
-    for (const pair of pairs) expect(Number(pair.score), `${pair.a} vs ${pair.b}`).toBeLessThan(0.2)
+    // Weighted v2 scores run higher than v1 (closest pairs about 20%), so distinct still means under 30%.
+    for (const pair of pairs) expect(Number(pair.score), `${pair.a} vs ${pair.b}`).toBeLessThan(0.3)
     for (const p of rows) {
       const neighbours = pairs.filter(x => (x.a === p.handle || x.b === p.handle) && x.shared > 0)
       expect(neighbours.length, p.handle).toBeGreaterThanOrEqual(2)

@@ -90,3 +90,14 @@ Do not implement AI, history queries, or duplicate client-side authoritative sco
 - Local 100-preference-per-profile comparison plus persistence measured **2.4 ms** in PGlite on Node 24.18.0; this is not hosted network latency.
 - Live Auth two-user browser flow, simultaneous multi-connection idempotency/opt-out races, and hosted timing remain unrun. No AI or alternate matching rule was added.
 - **C (directory UI):** [directory.tsx](../../src/features/comparison/directory.tsx) lists all listeners with search, paging, You/Unavailable labels, loading, empty, and error/retry states; selecting an available listener fills the confirmation panel in [screen.tsx](../../src/features/comparison/screen.tsx), which creates the comparison through the same API. If `create_comparison` returns `PROFILE_UNAVAILABLE` or `INSUFFICIENT_PREFERENCES` the selection clears and the directory reloads. Playwright covers paging, search, labels, click-through to a saved result, and a target that becomes unavailable, at mobile and desktop widths with axe.
+
+## Weighted scoring (v2) — December 2, 2026
+
+User testing found scores too low when two people shared most of their genres: v1 pooled every artist, genre and song, so a few shared genres were outweighed by many unshared artists and songs. Migration `20261202120000_weighted_scoring` adds `private.calculate_weighted_overlap` and points `create_comparison` at it with `algorithmVersion: "weighted-overlap-v2"`:
+
+- Each type is scored on its own as shared ÷ the shorter list (overlap coefficient).
+- Weights: genres 0.5, artists 0.3, songs 0.2. A type counts only when both people saved at least one item of it; the counted weights are rescaled to sum to 1. No counted type → score 0.
+- The snapshot keeps `shared`, `onlyA`, `onlyB`, `intersectionCount` and `unionCount`, and adds `typeScores` (weight, shared, countA, countB, score per type).
+- Saved `jaccard-text-v1` snapshots are unchanged; history reports each result's own algorithm version.
+
+Example (tests/database.test.ts): 4 of 6 genres, 1 of 8 artists and 0 of 5 songs shared scores 0.371, where v1 gave 0.096.

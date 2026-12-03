@@ -114,11 +114,11 @@ describe('PostgreSQL application contracts', () => {
     }
   })
 
-  it('calculates 0, 1, and 1/3 and saves complete immutable results', async () => {
+  it('calculates 0, 1 and a weighted partial score and saves complete immutable results', async () => {
     const j = { type: 'genre', displayValue: 'Jazz', normalizedValue: 'jazz' }
     const rock = { ...j, displayValue: 'Rock', normalizedValue: 'rock' }
     for (const [other, score] of [[j, 1], [rock, 0]] as const) {
-      const { rows } = await db.query<{ result: { score: number } }>('select private.calculate_overlap($1,$2) result', [JSON.stringify([j]), JSON.stringify([other])])
+      const { rows } = await db.query<{ result: { score: number } }>('select private.calculate_weighted_overlap($1,$2) result', [JSON.stringify([j]), JSON.stringify([other])])
       expect(rows[0].result.score).toBe(score)
     }
     await actor(0)
@@ -126,7 +126,10 @@ describe('PostgreSQL application contracts', () => {
     expect(result.error).toBeNull()
     match = (result.data as { id: string }).id
     const snapshot = comparisonSchema.parse((await rpc('get_comparison', { id: match })).data)
-    expect(snapshot.score).toBeCloseTo(1 / 3)
+    // Genres: 1 shared of 1 (100%, weight 0.5). Artists: 0 of 1 (0%, weight 0.3). No songs, so they don't count.
+    expect(snapshot.algorithmVersion).toBe('weighted-overlap-v2')
+    expect(snapshot.score).toBeCloseTo(0.625)
+    expect(snapshot.typeScores?.song.score).toBeNull()
     expect(snapshot.shared[0].normalizedValue).toBe('jazz')
     expect(snapshot.onlyA[0].normalizedValue).toBe('adele')
     expect(snapshot.onlyB[0].normalizedValue).toBe('drake')
@@ -134,6 +137,33 @@ describe('PostgreSQL application contracts', () => {
     expect(retry.data).toEqual(result.data)
     await rpc('save_my_preferences', { expectedRevision: 3, items: [] })
     expect((await rpc('get_comparison', { id: match })).data).toEqual(snapshot)
+  })
+
+  it('weights genres, then artists, then songs and compares each type with the shorter list', async () => {
+    const pref = (type: string, value: string) => ({ type, displayValue: value, normalizedValue: value })
+    const score = async (a: object[], b: object[]) => {
+      const { rows } = await db.query<{ result: { score: number; typeScores: Record<string, { score: number | null }> } }>(
+        'select private.calculate_weighted_overlap($1,$2) result', [JSON.stringify(a), JSON.stringify(b)])
+      return rows[0].result
+    }
+    const listener = [
+      ...['edm', 'house', 'techno', 'drum and bass', 'pop', 'rock', 'jazz', 'soul'].map(g => pref('genre', g)),
+      ...Array.from({ length: 19 }, (_, n) => pref('artist', `artist ${n}`)), pref('artist', 'daft punk'),
+      ...Array.from({ length: 10 }, (_, n) => pref('song', `song ${n}`)),
+    ]
+    const edm = [
+      ...['edm', 'house', 'techno', 'drum and bass', 'synth-pop', 'amapiano'].map(g => pref('genre', g)),
+      ...['daft punk', 'skrillex', 'calvin harris', 'disclosure', 'dua lipa', 'fred again', 'martin garrix', 'swedish house mafia'].map(a => pref('artist', a)),
+      ...['latch', 'summer', 'levitating', 'one more time', 'don\'t you worry child'].map(t => pref('song', t)),
+    ]
+    // Genres 4/6, artists 1/8, songs 0/5: 0.5 × 0.667 + 0.3 × 0.125 + 0.2 × 0 = 0.371 (v1 Jaccard gave 5/52 = 0.096).
+    const weighted = await score(listener, edm)
+    expect(weighted.score).toBeCloseTo(0.370833, 5)
+    expect(weighted.typeScores.genre.score).toBeCloseTo(4 / 6, 5)
+    // A type only counts when both people saved it: genres alone decide this one.
+    expect((await score([pref('genre', 'jazz')], [pref('genre', 'jazz'), pref('artist', 'adele')])).score).toBe(1)
+    // No type in common at all scores 0 rather than dividing by zero.
+    expect((await score([pref('genre', 'jazz')], [pref('artist', 'adele')])).score).toBe(0)
   })
 
   it('rejects same, empty, unavailable and nonconsenting profiles', async () => {
