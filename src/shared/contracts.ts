@@ -46,13 +46,20 @@ const participant = z.object({
   profileId: z.uuid(), displayName: z.string(), handle: z.string(),
   preferenceRevision: z.number().int(), preferences: z.array(valueSchema),
 })
+export const algorithmVersionSchema = z.enum(['jaccard-text-v1', 'weighted-overlap-v2'])
+const typeScoreSchema = z.object({
+  weight: z.number(), shared: z.number().int(), countA: z.number().int(), countB: z.number().int(),
+  score: z.number().min(0).max(1).nullable(),
+})
 export const comparisonSchema = z.object({
-  id: z.uuid(), createdAt: z.iso.datetime({ offset: true }), algorithmVersion: z.literal('jaccard-text-v1'),
+  id: z.uuid(), createdAt: z.iso.datetime({ offset: true }), algorithmVersion: algorithmVersionSchema,
   participantA: participant, participantB: participant, score: z.number().min(0).max(1),
   intersectionCount: z.number().int(), unionCount: z.number().int(),
   shared: z.array(z.object({
     type: kindSchema, normalizedValue: z.string(), displayValueA: z.string(), displayValueB: z.string(),
   })), onlyA: z.array(valueSchema), onlyB: z.array(valueSchema),
+  // weighted-overlap-v2 only: per-type overlap behind the weighted score (null = a type one person has none of).
+  typeScores: z.record(kindSchema, typeScoreSchema).optional(),
 })
 export type ComparisonSnapshot = z.infer<typeof comparisonSchema>
 export const cursorSchema = z.object({ createdAt: z.iso.datetime({ offset: true }), id: z.uuid() })
@@ -60,7 +67,7 @@ export type HistoryCursor = z.infer<typeof cursorSchema>
 export const historySchema = z.object({
   items: z.array(z.object({
     id: z.uuid(), createdAt: z.iso.datetime({ offset: true }), score: z.number().min(0).max(1),
-    algorithmVersion: z.literal('jaccard-text-v1'),
+    algorithmVersion: algorithmVersionSchema,
     otherParticipant: z.object({ displayName: z.string(), handle: z.string() }),
   })), nextCursor: cursorSchema.nullable(),
 })

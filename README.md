@@ -152,9 +152,9 @@ See [release verification and blockers](./docs/features/F07-release.md) for what
 - [Development roadmap](./docs/DEVELOPMENT-ROADMAP.md)
 - [Original implementation plan](./MVP-IMPLEMENTATION-PLAN.md)
 
-Feature APIs return `{ data, error }` envelopes and validate runtime responses. SQL owns normalization, equal-weight Jaccard scoring, revisions, and transactional writes. Components use public feature entrypoints rather than raw table writes. One initial migration establishes the related schema/RPCs together; follow-up migrations harden private helper search paths and seed genres.
+Feature APIs return `{ data, error }` envelopes and validate runtime responses. SQL owns normalization, weighted match scoring, revisions, and transactional writes. Components use public feature entrypoints rather than raw table writes. One initial migration establishes the related schema/RPCs together; follow-up migrations harden private helper search paths and seed genres.
 
-Sharing is off by default. Opting in discloses shared and unique preferences to both comparison participants. Opting out blocks new comparisons but does not delete historical participant-only snapshots. v1 matches normalized text, so aliases/homonyms and same-title songs have known limitations. No fuzzy matching or AI scoring is included.
+Sharing is off by default. Opting in discloses shared and unique preferences to both comparison participants. Opting out blocks new comparisons but does not delete historical participant-only snapshots. Scoring (`weighted-overlap-v2`, migration `20261202120000_weighted_scoring`) compares each type separately as shared items over the shorter list, then weights genres 50%, artists 30% and songs 20%; a type counts only when both people saved some. Comparisons saved under the original equal-weight Jaccard score (`jaccard-text-v1`) keep their score. Matching uses normalized text, so aliases/homonyms and same-title songs have known limitations. No fuzzy matching or AI scoring is included.
 
 ## Public frontend release
 

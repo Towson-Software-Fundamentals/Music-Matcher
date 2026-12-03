@@ -23,7 +23,7 @@ The audience is developers, a teacher from India, college students in the Northe
 | `demo_india_classic` | Classical & Retro India: Hindustani, Carnatic, old filmi songs | Teacher from India | Bollywood, Rock (The Beatles) |
 | `demo_campus_indie` | Campus Indie, including Noah Kahan from Vermont | Northeast students | Rock, Pop, Country |
 
-The highest-overlap pairs are Bollywood and Classical & Retro India (9.7%) and Campus Indie and Rock (9.4%). The scores move if the persona lists change; the test only requires every pair to stay under 20% and each persona to share something with at least two others.
+Under the weighted score (`weighted-overlap-v2`) the closest pairs are EDM and Pop, Bollywood and Classical & Retro India, and Campus Indie and Rock, each about 20%. The scores move if the persona lists change; the test only requires every pair to stay under 30% and each persona to share something with at least two others.
 
 ## Why these genres
 
