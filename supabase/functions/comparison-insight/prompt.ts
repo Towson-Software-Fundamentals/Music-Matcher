@@ -22,7 +22,7 @@ export type InsightInput = z.infer<typeof insightInput>
 
 // Strip control characters and collapse whitespace so model text renders as plain, single-line text.
 const clean = (max: number) => z.string()
-  .transform(s => s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim())
+  .transform(s => s.replace(/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2066}-\u{2069}]/gu, ' ').replace(/\s+/g, ' ').trim())
   .pipe(z.string().min(1).max(max))
 
 export const explanationSchema = z.object({
