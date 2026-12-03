@@ -25,6 +25,17 @@ All five migrations and catalog Edge Function version 2 are applied to that proj
 
 Validated with Node.js **24.18.0** and npm **11.16.0** on macOS. Use Node 22.12+ or a supported newer LTS.
 
+The quickest path is the install script, which installs everything and connects the app to the hosted backend:
+
+```sh
+bash install.sh
+npm run dev -- --strictPort
+```
+
+`install.sh` checks for Node.js 22.12+, runs `npm ci`, installs the Playwright Chromium browser (skip it with `--skip-browsers`), and creates `.env` if there isn't one. By default `.env` points at the hosted Supabase project using its public URL and publishable key (the same values the live site ships in its browser bundle), so you can open the app, create an account, and compare against a demo persona such as `demo_rock`. Run `bash install.sh --local` instead to start from `.env.example` for a local Supabase stack (see below).
+
+To set things up by hand:
+
 ```sh
 npm ci
 cp .env.example .env
